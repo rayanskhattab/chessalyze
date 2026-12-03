@@ -4,8 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Chess Analyzer</title>
 </head>
+    <script>
+    function handleCredentialResponse(response) {
+        fetch("/auth/google", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential: response.credential })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                window.location.reload();
+            } else {
+                alert("Google login failed. Please try again.");
+            }
+        });
+    }
+</script>
 <body>
 
     <!-- Left Sidebar Navigation -->
@@ -17,11 +35,40 @@
     <!-- Main Page Wrapper (Clears the 250px Sidebar) -->
     <div class="page-wrapper">
         <header class="top-header">
-            <div class="brand">
-                <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
-                <h1>Chessalyze</h1>
+    <div class="brand">
+        <img src="{{ url_for('static', filename='default-logo.png') }}" alt="Logo" class="site-logo">
+        <h1>Chess Analyzer</h1>
+    </div>
+
+    <div class="auth-controls">
+        {% if session.get('user') %}
+            <div class="user-pill">
+                <img src="{{ session['user']['picture'] }}" alt="Profile" class="user-avatar">
+                <span class="user-name">{{ session['user']['name'] }}</span>
             </div>
-        </header>
+            <a href="/logout" class="logout-btn">Log out</a>
+        {% else %}
+            <!-- Google Identity Services Config -->
+            <div id="g_id_onload"
+                 data-client_id="{{ google_client_id }}"
+                 data-context="signin"
+                 data-ux_mode="popup"
+                 data-callback="handleCredentialResponse"
+                 data-auto_prompt="false">
+            </div>
+
+            <!-- Official Dark-Theme Google Button -->
+            <div class="g_id_signin"
+                 data-type="standard"
+                 data-shape="rectangular"
+                 data-theme="filled_black"
+                 data-text="continue_with"
+                 data-size="medium"
+                 data-logo_alignment="left">
+            </div>
+        {% endif %}
+    </div>
+</header>
 
         {% if not username %}
         <!-- Landing Page Split View: Hero & Search on Left, Full-Width Auto-Switching Feature Cards on Right -->
