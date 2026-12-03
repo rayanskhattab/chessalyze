@@ -356,21 +356,57 @@
         }
     }
 
-    function showMove(index) {
-        currentMove = index;
-        rows.forEach(row => row.classList.remove("selected-move"));
+    function clearBoardHighlights() {
+    const classesToRemove = [
+        "highlight-from",
+        "highlight-to",
+        "highlight-best",
+        "highlight-excellent",
+        "highlight-good",
+        "highlight-inaccuracy",
+        "highlight-mistake",
+        "highlight-blunder"
+    ];
 
-        if (index < 0) {
-            board.start();
-            updateEvalBar(0);
-        } else {
-            board.position(analysis[index].fen);
-            rows[index].classList.add("selected-move");
-            rows[index].scrollIntoView({ block: "nearest", behavior: "smooth" });
-            updateEvalBar(analysis[index].evaluation || 0);
-        }
+    document.querySelectorAll("#board [class*='square-']").forEach(sq => {
+        sq.classList.remove(...classesToRemove);
+    });
+}
+
+function highlightMoveSquares(move) {
+    clearBoardHighlights();
+    if (!move || !move.to) return;
+
+    const fromEl = document.querySelector(`#board .square-${move.from}`);
+    const toEl = document.querySelector(`#board .square-${move.to}`);
+    const cls = (move.classification || "").toLowerCase();
+
+    if (fromEl) {
+        fromEl.classList.add("highlight-from");
     }
 
+    if (toEl && cls) {
+        toEl.classList.add("highlight-to", `highlight-${cls}`);
+    }
+}
+
+function showMove(index) {
+    currentMove = index;
+    rows.forEach(row => row.classList.remove("selected-move"));
+
+    if (index < 0) {
+        board.start();
+        clearBoardHighlights();
+        updateEvalBar(0);
+    } else {
+        const move = analysis[index];
+        board.position(move.fen);
+        rows[index].classList.add("selected-move");
+        rows[index].scrollIntoView({ block: "nearest", behavior: "smooth" });
+        updateEvalBar(move.evaluation || 0);
+        highlightMoveSquares(move);
+    }
+}
     document.getElementById("prevBtn").onclick = function() {
         if (currentMove > -1) showMove(currentMove - 1);
     };
