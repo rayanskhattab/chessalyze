@@ -2,7 +2,6 @@ from fileinput import filename
 from multiprocessing.util import info
 from urllib import response
 from uuid import uuid4
-
 from flask import Flask, render_template, request 
 import json
 import os
@@ -12,7 +11,44 @@ import chess.pgn
 import chess.engine
 from io import StringIO
 from google import genai
+from flask import Flask, render_template, request, session, redirect, jsonify
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
 
+app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-in-prod")
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
+
+
+@app.context_processor
+def inject_google_client_id():
+    return dict(google_client_id=GOOGLE_CLIENT_ID)
+
+
+@app.route("/auth/google", methods=["POST"])
+def auth_google():
+    token = request.json.get("credential")
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            token,
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID
+        )
+        session["user"] = {
+            "id": idinfo["sub"],
+            "name": idinfo.get("name"),
+            "email": idinfo.get("email"),
+            "picture": idinfo.get("picture")
+        }
+        return jsonify({"status": "ok"})
+    except ValueError:
+        return jsonify({"status": "error"}), 401
+
+
+@app.route("/logout")
+def logout():
+    session.pop("user", None)
+    return redirect("/")
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 app = Flask(__name__)
