@@ -137,21 +137,24 @@ def analyze_game(pgn):
         cp_loss = max(best_score - played_score, 0)
         classification = classify_move(cp_loss)
         color = "White" if board.turn == chess.WHITE else "Black"
+        from_square = chess.square_name(move.from_square)
+        to_square = chess.square_name(move.to_square)
 
         board.push(move)
         analysis.append({
-            "move_number": move_number,
-            "color": color,
-            "move": san_move,
-            "best_move": best_san_move,
-            "best_score": best_score,
-            "played_score": played_score,
-            "cp_loss": cp_loss,
-            "classification": classification,
-            "fen": board.fen(),
-            "evaluation": white_eval / 100
-        })
-
+                "move_number": move_number,
+                "color": color,
+                "move": san_move,
+                "best_move": best_san_move,
+                "best_score": best_score,
+                "played_score": played_score,
+                "cp_loss": cp_loss,
+                "classification": classification,
+                "fen": board.fen(),
+                "evaluation": white_eval / 100,
+                "from": from_square,
+                "to": to_square
+            })
     return analysis
 def generate_coach_report(analysis, stats, accuracy):
     
