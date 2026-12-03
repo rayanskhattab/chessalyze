@@ -1,0 +1,530 @@
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    height: 100%;
+    margin: 0;
+    background-color: #1b1b1b;
+    color: white;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    overflow: hidden; /* Locks page so only right-panel scrolls */
+}
+
+/* --- Vertical Left Sidebar --- */
+nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 250px;
+    height: 100vh;
+    background-color: #151515;
+    border-right: 1px solid #2c2c2c;
+    display: flex;
+    flex-direction: column;
+    padding-top: 24px;
+    z-index: 100;
+}
+
+nav a {
+    display: block;
+    width: 100%;
+    padding: 18px 28px;
+    color: white;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.95rem;
+    letter-spacing: 0.4px;
+    border-bottom: 1px solid #2c2c2c;
+    border-left: 3px solid transparent;
+    transition: background-color 0.2s ease, color 0.2s ease, border-left-color 0.2s ease;
+}
+
+nav a:first-child {
+    border-top: 1px solid #2c2c2c;
+}
+
+nav a:hover,
+nav a.active {
+    color: #64dee9;
+    background-color: #222222;
+    border-left-color: #64dee9;
+}
+
+/* --- Viewport Wrapper --- */
+.page-wrapper {
+    margin-left: 250px;
+    width: calc(100% - 250px);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* --- Top Header with Logo & Title --- */
+.top-header {
+    height: 68px;
+    flex-shrink: 0;
+    padding: 0 32px;
+    background-color: #151515;
+    border-bottom: 1px solid #2c2c2c;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.site-logo {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+.top-header h1 {
+    color: #64dee9;
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin: 0;
+    text-align: left;
+}
+
+/* --- Split Screen Analysis Layout --- */
+.analysis-container {
+    flex: 1;
+    min-height: 0; /* Critical for child overflow scrolling */
+    display: flex;
+    gap: 24px;
+    padding: 20px 32px;
+}
+
+/* --- Fixed Left Chessboard Column --- */
+.left-panel {
+    flex: 0 0 auto;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+}
+
+.board-wrapper {
+    /* Sizes the board dynamically so board + buttons always fit in screen height */
+    width: min(540px, calc(100vh - 180px));
+    max-width: 100%;
+}
+
+#board {
+    width: 100%;
+    border: 2px solid #2c2c2c;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.board-controls {
+    display: flex;
+    gap: 16px;
+    width: 100%;
+}
+
+.board-controls button {
+    flex: 1;
+    background-color: #2f939d;
+    color: white;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.board-controls button:hover {
+    background-color: #54cbd6;
+    transform: translateY(-1px);
+}
+
+/* --- Independently Scrollable Right Panel --- */
+.right-panel {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow-y: auto;
+    padding-right: 12px;
+}
+
+.right-panel::-webkit-scrollbar {
+    width: 8px;
+}
+
+.right-panel::-webkit-scrollbar-track {
+    background: #151515;
+    border-radius: 4px;
+}
+
+.right-panel::-webkit-scrollbar-thumb {
+    background: #2c2c2c;
+    border-radius: 4px;
+}
+
+.right-panel::-webkit-scrollbar-thumb:hover {
+    background: #4a4a4a;
+}
+
+.right-panel > h2 {
+    color: #CFCFCF;
+    font-size: 1.4rem;
+    margin: 0 0 16px 0;
+    text-align: left;
+}
+
+/* --- Accuracy Card --- */
+.accuracy-card {
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-top: 3px solid #64dee9;
+    color: white;
+    text-align: center;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+}
+
+.accuracy-card h3 {
+    margin: 0 0 6px 0;
+    color: #CFCFCF;
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+.accuracy-value {
+    font-size: 44px;
+    font-weight: 700;
+    color: #64dee9;
+}
+
+/* --- AI Coach Card --- */
+.coach-card {
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-top: 3px solid #2f939d;
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 20px;
+    text-align: left;
+}
+
+.coach-card h2 {
+    color: #64dee9;
+    font-size: 1.25rem;
+    margin: 0 0 12px 0;
+    text-align: left;
+}
+
+.coach-card h3 {
+    color: #CFCFCF;
+    font-size: 1rem;
+    margin: 16px 0 8px 0;
+}
+
+.coach-card p {
+    color: lightgray;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    margin: 0 0 12px 0;
+    text-align: left;
+    max-width: none;
+}
+
+.coach-card ul {
+    display: block;
+    margin: 0;
+    padding-left: 20px;
+    list-style: disc;
+    text-align: left;
+}
+
+.coach-card ul li {
+    background: none;
+    border: none;
+    padding: 4px 0;
+    color: lightgray;
+    font-size: 0.92rem;
+    transform: none;
+}
+
+/* --- Move Classification Summary Grid --- */
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 20px 0;
+}
+
+.summary-card {
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-top: 3px solid #2f939d;
+    border-radius: 12px;
+    padding: 14px 10px;
+    text-align: center;
+    color: #CFCFCF;
+    transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.summary-card:hover {
+    transform: translateY(-3px);
+    background-color: #1f1f1f;
+    border-color: #3a3a3a;
+    border-top-color: #64dee9;
+}
+
+.summary-card h3 {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.summary-card p {
+    margin: 8px 0 0 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: white;
+    text-align: center;
+}
+
+.summary-card.best { border-top-color: #16a34a; }
+.summary-card.excellent { border-top-color: #22c55e; }
+.summary-card.good { border-top-color: #84cc16; }
+.summary-card.inaccuracy { border-top-color: #f59e0b; }
+.summary-card.mistake { border-top-color: #f97316; }
+.summary-card.blunder { border-top-color: #ef4444; }
+
+/* --- Evaluation Graph --- */
+.graph-container {
+    position: relative;
+    width: 100%;
+    height: 200px;
+    margin: 20px 0;
+    padding: 12px;
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-radius: 12px;
+}
+
+#evalGraph {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* --- Dark Theme Move History Table --- */
+.move-table-container {
+    margin-top: 20px;
+    margin-bottom: 24px;
+    max-height: 420px;
+    overflow-y: auto;
+    border: 1px solid #2c2c2c;
+    border-radius: 12px;
+    background-color: #151515;
+}
+
+.move-table-container table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.move-table-container th {
+    background-color: #1f1f1f;
+    color: #64dee9;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 12px;
+    position: sticky;
+    top: 0;
+    text-align: center;
+    border-bottom: 1px solid #2c2c2c;
+    z-index: 2;
+}
+
+.move-table-container td {
+    padding: 10px;
+    text-align: center;
+    border-bottom: 1px solid #222222;
+    font-size: 0.9rem;
+}
+
+.move-table-container tr[data-fen] {
+    background-color: #151515;
+    color: #CFCFCF;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.move-table-container tr[data-fen]:hover {
+    background-color: #222222;
+}
+
+.move-table-container td:nth-child(3),
+.move-table-container td:nth-child(4) {
+    font-family: Consolas, monospace;
+    font-size: 0.95rem;
+    color: white;
+}
+
+.selected-move {
+    background-color: rgba(100, 222, 233, 0.2) !important;
+    color: white !important;
+    font-weight: 700;
+}
+
+/* Table Classification Text Colors */
+td.best { color: #16a34a; font-weight: 700; }
+td.excellent { color: #22c55e; font-weight: 600; }
+td.good { color: #84cc16; font-weight: 600; }
+td.inaccuracy { color: #f59e0b; font-weight: 600; }
+td.mistake { color: #f97316; font-weight: 600; }
+td.blunder { color: #ef4444; font-weight: 700; }
+
+/* --- Responsive Fallback for Smaller Screens --- */
+@media (max-width: 1024px) {
+    html, body {
+        overflow: auto;
+    }
+
+    nav {
+        position: static;
+        width: 100%;
+        height: auto;
+        flex-direction: row;
+        padding-top: 0;
+    }
+
+    .page-wrapper {
+        margin-left: 0;
+        width: 100%;
+        height: auto;
+    }
+
+    .analysis-container {
+        flex-direction: column;
+        height: auto;
+    }
+
+    .left-panel {
+        height: auto;
+    }
+
+    .right-panel {
+        overflow-y: visible;
+        height: auto;
+    }
+}
+
+/* --- Board + Evaluation Bar Layout --- */
+.board-wrapper {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    width: min(580px, calc(100vh - 180px));
+    max-width: 100%;
+}
+
+#board {
+    flex: 1;
+    border: 2px solid #2c2c2c;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.eval-bar-container {
+    position: relative;
+    width: 30px;
+    flex-shrink: 0;
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.eval-bar-black {
+    width: 100%;
+    height: 50%;
+    background-color: #262626;
+    transition: height 0.35s ease;
+}
+
+.eval-bar-white {
+    width: 100%;
+    height: 50%;
+    background-color: #f0f0f0;
+    transition: height 0.35s ease;
+}
+
+.eval-score-top,
+.eval-score-bottom {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.eval-score-top {
+    top: 6px;
+    color: #CFCFCF;
+}
+
+.eval-score-bottom {
+    bottom: 6px;
+    color: #1b1b1b;
+}
+
+/* --- Who's Winning Status Pill --- */
+.eval-status-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #CFCFCF;
+}
+
+.eval-indicator {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: #64dee9;
+    border: 1px solid #4a4a4a;
+}
+
+.eval-indicator.white-winning {
+    background-color: #ffffff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+}
+
+.eval-indicator.black-winning {
+    background-color: #262626;
+    border-color: #64dee9;
+    box-shadow: 0 0 8px rgba(100, 222, 233, 0.4);
+}

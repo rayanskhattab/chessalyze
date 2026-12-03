@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <title>chessalyze</title>
+</head>
+
+<body>
+
+{% if username %}
+<h1 class="title">
+    <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Chess Analyzer Logo" class="logo">
+    Hello, {{ username }}!
+</h1>
+{% else %}
+<h1 class="title">
+    <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Chess Analyzer Logo" class="logo">
+    chessalyze
+</h1>
+{% endif %}
+
+<nav>
+<a href="index.html">Home</a>
+<a href="analysis.html">Analyze</a>
+<a href="openings.html">Openings</a>
+<a href="coach.html">Coach</a>
+<a href="settings.html">Settings</a>
+</nav>
+</header>
+
+
+<main>
+<div class="hero">
+{% if username %}
+
+<div class="profile-card">
+    <img src="{{ avatar }}" alt="Player Avatar" class="profile-avatar">
+    <div class="profile-header">
+        <span class="chess-title">{{ title }}</span>
+        <h3 class="profile-name">{{ username }}</h3>
+    </div>
+
+    <div class="profile-stats">
+        <div class="stat-item">
+            <span class="stat-value">{{ followers }}</span>
+            <span class="stat-label">Followers</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-value">sample rating</span>
+            <span class="stat-label">Rating</span>
+        </div>
+    </div>
+</div>
+<section class="games-section">
+    <div class="games-header">
+        <h2>Match History</h2>
+        <span class="games-count">Last 50 Games</span>
+    </div>
+
+    <div class="games-list" id="gamesList">
+        {% for game in games %}
+        <div class="game-row">
+            <div class="game-opponent">
+                <span class="opponent-name">{{ game.opponent }}</span>
+                <span class="opponent-rating">({{ game.opponent_rating }})</span>
+            </div>
+            <span class="game-result">{{ game.result}}</span>
+            <form action="/analyze" method="POST">
+                <input type="hidden" name="uuid" value="{{ game.uuid }}">
+                <input type="hidden" name="pgn" value="{{ game.pgn }}">
+                <button type="submit">
+                    Analyze
+                </button>
+                </form>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+{% else %}
+    <h2>Improve Your Chess with AI</h2>
+    <p> Get Stockfish-powered analysis,
+            personalized coaching,
+            and actionable insights.</p><br>
+    <form method="POST">
+    <label for="username">Chess Username:</label>
+    <input 
+    name="username"
+    id="username"
+    type="text" 
+    placeholder="Enter your username"><br><br>
+    <label>Platform:</label><br><br>
+    <label for="chesscom">
+        Chess.com
+    </label>
+    <input 
+    id="chesscom"
+    type="radio" 
+    name="platform">
+    <label for="lichess">
+        lichess
+    </label>
+    <input 
+    id="lichess" 
+    type="radio" 
+    name="platform"><br>
+    <button>Load Profile</button>
+</form>
+</div>
+
+<h2>Why Choose Chess Analyzer AI?</h2>
+<ul>
+    <li>AI-powered explanations</li>
+    <li>Personalized improvement plans</li>
+    <li>Stockfish analysis</li>
+    <li>Opening explorer</li>
+</ul>
+{% endif %}
+
+<!-- Features Section -->
+</main>
+</body>
+</html>

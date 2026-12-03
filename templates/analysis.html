@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='analysis.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <title>Analysis</title>
+</head>
+<body>
+
+    <!-- Left Sidebar Navigation -->
+    <nav>
+        <a href="/">Home</a>
+        <a href="/profile">Profile</a>
+        <a href="/analysis" class="active">Analysis</a>
+        <a href="/games">Past Games</a>
+    </nav>
+
+    <!-- Main App Wrapper (Clears the 250px Sidebar) -->
+    <div class="page-wrapper">
+        <header class="top-header">
+            <div class="brand">
+                <img src="{{ url_for('static', filename='static/default-logo') }}" alt="Logo" class="site-logo">
+                <h1>Game Analysis</h1>
+            </div>
+        </header>
+
+        <div class="analysis-container">
+            <!-- Fixed Left Board Panel -->
+            <div class="left-panel">
+                <div class="board-wrapper">
+    <!-- Vertical White vs. Black Evaluation Bar -->
+    <div class="eval-bar-container" title="Position Evaluation">
+        <div class="eval-bar-black" id="evalBarBlack"></div>
+        <div class="eval-bar-white" id="evalBarWhite"></div>
+        <span class="eval-score-top" id="evalScoreTop">0.0</span>
+        <span class="eval-score-bottom" id="evalScoreBottom">0.0</span>
+    </div>
+
+    <!-- Chessboard -->
+    <div id="board"></div>
+</div>
+
+<!-- Live Advantage Status Pill -->
+<div class="eval-status-bar">
+    <span class="eval-indicator" id="evalDot"></span>
+    <span id="evalStatusText">Equal Position (0.0)</span>
+</div>
+
+                <div class="board-controls">
+                    <button id="prevBtn">◀ Previous</button>
+                    <button id="nextBtn">Next ▶</button>
+                </div>
+            </div>
+
+            <!-- Scrollable Right Analysis Panel -->
+            <div class="right-panel">
+                <h2>Summary</h2>
+
+                <div class="accuracy-card">
+                    <h3>Accuracy</h3>
+                    <div class="accuracy-value">{{ accuracy }}%</div>
+                </div>
+
+                <div class="coach-card">
+                    <h2>AI Coach</h2>
+                    <p>{{ coach.summary }}</p>
+
+                    <h3>Strengths</h3>
+                    <ul>
+                        {% for strength in coach.strengths %}
+                            <li>{{ strength }}</li>
+                        {% endfor %}
+                    </ul>
+
+                    <h3>Needs Improvement</h3>
+                    <ul>
+                        {% for weakness in coach.weaknesses %}
+                            <li>{{ weakness }}</li>
+                        {% endfor %}
+                    </ul>
+
+                    <h3>Recommended Training</h3>
+                    <ul>
+                        {% for recommendation in coach.training_recommendations %}
+                            <li>{{ recommendation }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <div class="summary-grid">
+                    <div class="summary-card best">
+                        <h3>Best</h3>
+                        <p>{{ stats.Best }}</p>
+                    </div>
+
+                    <div class="summary-card excellent">
+                        <h3>Excellent</h3>
+                        <p>{{ stats.Excellent }}</p>
+                    </div>
+
+                    <div class="summary-card good">
+                        <h3>Good</h3>
+                        <p>{{ stats.Good }}</p>
+                    </div>
+
+                    <div class="summary-card inaccuracy">
+                        <h3>Inaccuracy</h3>
+                        <p>{{ stats.Inaccuracy }}</p>
+                    </div>
+
+                    <div class="summary-card mistake">
+                        <h3>Mistake</h3>
+                        <p>{{ stats.Mistake }}</p>
+                    </div>
+
+                    <div class="summary-card blunder">
+                        <h3>Blunder</h3>
+                        <p>{{ stats.Blunder }}</p>
+                    </div>
+                </div>
+
+                <div class="graph-container">
+                    <canvas id="evalGraph"></canvas>
+                </div>
+
+                <div class="move-table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Color</th>
+                                <th>Played</th>
+                                <th>Best</th>
+                                <th>CP Loss</th>
+                                <th>Classification</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for move in analysis %}
+                            <tr data-fen="{{ move.fen }}">
+                                <td>{{ move.move_number }}</td>
+                                <td>{{ move.color }}</td>
+                                <td>{{ move.move }}</td>
+                                <td>{{ move.best_move }}</td>
+                                <td>{{ move.cp_loss }}</td>
+                                <td class="{{ move.classification|lower }}">
+                                    {{ move.classification }}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
+
+    <script>
+        var board = Chessboard('board', {
+            position: 'start',
+            pieceTheme: '/static/img/chesspieces/wikipedia/{piece}.png'
+        });
+
+        window.addEventListener('resize', () => board.resize());
+    </script>
+
+    <script>
+    const rows = document.querySelectorAll("tr[data-fen]");
+
+    rows.forEach(function(row) {
+        row.addEventListener("click", function() {
+            showMove(Array.from(rows).indexOf(row));
+        });
+    });
+
+    // Cleanly parses Jinja2 JSON without triggering VS Code JS syntax errors
+    const analysis = JSON.parse('{{ analysis|tojson|safe }}');
+    let currentMove = -1;
+
+    const evaluations = analysis.map(move => move.evaluation);
+
+    const classificationColors = {
+        best: "#16a34a",
+        excellent: "#22c55e",
+        good: "#84cc16",
+        inaccuracy: "#f59e0b",
+        mistake: "#f97316",
+        blunder: "#ef4444"
+    };
+
+    const pointColors = analysis.map(move => {
+        const key = (move.classification || "").toLowerCase();
+        return classificationColors[key] || "#64dee9";
+    });
+
+    const splitBackgroundPlugin = {
+        id: "splitBackground",
+        beforeDraw(chart) {
+            const { ctx, chartArea, scales: { y } } = chart;
+            if (!chartArea) return;
+
+            const zeroY = y.getPixelForValue(0);
+            const clampedZeroY = Math.max(chartArea.top, Math.min(chartArea.bottom, zeroY));
+
+            ctx.save();
+
+            // Top half (White winning side)
+            ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+            ctx.fillRect(
+                chartArea.left,
+                chartArea.top,
+                chartArea.width,
+                clampedZeroY - chartArea.top
+            );
+
+            // Bottom half (Black winning side)
+            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+            ctx.fillRect(
+                chartArea.left,
+                clampedZeroY,
+                chartArea.width,
+                chartArea.bottom - clampedZeroY
+            );
+
+            // Center line at 0.0 (Equal evaluation)
+            if (zeroY >= chartArea.top && zeroY <= chartArea.bottom) {
+                ctx.beginPath();
+                ctx.moveTo(chartArea.left, zeroY);
+                ctx.lineTo(chartArea.right, zeroY);
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = "rgba(100, 222, 233, 0.55)";
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+    };
+
+    const ctx = document.getElementById("evalGraph");
+
+    const evalChart = new Chart(ctx, {
+        type: "line",
+        plugins: [splitBackgroundPlugin],
+        data: {
+            labels: analysis.map(move => `${move.move_number}. ${move.move}`),
+            datasets: [{
+                label: "Evaluation",
+                data: evaluations,
+                borderColor: "#64dee9",
+                borderWidth: 2,
+                tension: 0.25,
+                fill: {
+                    target: "origin",
+                    above: "rgba(255, 255, 255, 0.35)",
+                    below: "rgba(15, 15, 15, 0.75)"
+                },
+                pointBackgroundColor: pointColors,
+                pointBorderColor: "#151515",
+                pointBorderWidth: 1.5,
+                pointRadius: 4.5,
+                pointHoverRadius: 7
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            resizeDelay: 100,
+            onClick: (event, elements) => {
+                if (elements.length > 0) {
+                    showMove(elements[0].index);
+                }
+            },
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    backgroundColor: "#151515",
+                    titleColor: "#64dee9",
+                    bodyColor: "#ffffff",
+                    borderColor: "#2c2c2c",
+                    borderWidth: 1,
+                    callbacks: {
+                        label: function(context) {
+                            const move = analysis[context.dataIndex];
+                            const val = context.parsed.y;
+                            const sign = val > 0 ? "+" : "";
+                            return `Eval: ${sign}${val.toFixed(2)} (${move.classification})`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    display: false
+                },
+                y: {
+                    suggestedMin: -5,
+                    suggestedMax: 5,
+                    grid: {
+                        color: "rgba(255, 255, 255, 0.05)"
+                    },
+                    ticks: {
+                        color: "#9e9e9e",
+                        callback: function(value) {
+                            return value > 0 ? `+${value}` : value;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    function updateEvalBar(evalScore) {
+        const whiteBar = document.getElementById("evalBarWhite");
+        const blackBar = document.getElementById("evalBarBlack");
+        const topLabel = document.getElementById("evalScoreTop");
+        const bottomLabel = document.getElementById("evalScoreBottom");
+        const statusText = document.getElementById("evalStatusText");
+        const dot = document.getElementById("evalDot");
+
+        if (!whiteBar || !blackBar) return;
+
+        const clamped = Math.max(-10, Math.min(10, evalScore));
+        const whitePercent = 50 + (clamped / 10) * 45;
+        const blackPercent = 100 - whitePercent;
+
+        whiteBar.style.height = whitePercent + "%";
+        blackBar.style.height = blackPercent + "%";
+
+        const formatted = Math.abs(evalScore).toFixed(1);
+        dot.className = "eval-indicator";
+
+        if (evalScore > 0.25) {
+            bottomLabel.textContent = "+" + formatted;
+            topLabel.textContent = "";
+            statusText.textContent = `White is winning (+${formatted})`;
+            dot.classList.add("white-winning");
+        } else if (evalScore < -0.25) {
+            topLabel.textContent = "-" + formatted;
+            bottomLabel.textContent = "";
+            statusText.textContent = `Black is winning (-${formatted})`;
+            dot.classList.add("black-winning");
+        } else {
+            bottomLabel.textContent = "0.0";
+            topLabel.textContent = "";
+            statusText.textContent = "Equal position (0.0)";
+        }
+    }
+
+    function showMove(index) {
+        currentMove = index;
+        rows.forEach(row => row.classList.remove("selected-move"));
+
+        if (index < 0) {
+            board.start();
+            updateEvalBar(0);
+        } else {
+            board.position(analysis[index].fen);
+            rows[index].classList.add("selected-move");
+            rows[index].scrollIntoView({ block: "nearest", behavior: "smooth" });
+            updateEvalBar(analysis[index].evaluation || 0);
+        }
+    }
+
+    document.getElementById("prevBtn").onclick = function() {
+        if (currentMove > -1) showMove(currentMove - 1);
+    };
+
+    document.getElementById("nextBtn").onclick = function() {
+        if (currentMove < analysis.length - 1) showMove(currentMove + 1);
+    };
+
+    showMove(-1);
+</script>
+</body>
+</html>
