@@ -3,3 +3,4 @@ gunicorn
 requests
 chess
 google-genai
+google-auth
