@@ -7,119 +7,106 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Chessalyze</title>
 </head>
-    <script>
-    function handleCredentialResponse(response) {
-        fetch("/auth/google", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ credential: response.credential })
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.status === "ok") {
-                window.location.reload();
-            } else {
-                alert("Google login failed. Please try again.");
-            }
-        });
-    }
-</script>
 <body>
 
     <!-- Left Sidebar Navigation -->
     <nav>
         <a href="/" class="active">Home</a>
-        <a href="/analyze" class="active">Analysis</a>
+        <a href="/analyze">Analysis</a>
     </nav>
 
     <!-- Main Page Wrapper (Clears the 250px Sidebar) -->
     <div class="page-wrapper">
         <header class="top-header">
-    <div class="brand">
-        <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
-        <h1>Chessalyze</h1>
-    </div>
-
-    <div class="auth-controls">
-        {% if session.get('user') %}
-            <div class="user-pill">
-                <img src="{{ session['user']['picture'] }}" alt="Profile" class="user-avatar">
-                <span class="user-name">{{ session['user']['name'] }}</span>
-            </div>
-            <a href="/logout" class="logout-btn">Log out</a>
-        {% else %}
-            <!-- Google Identity Services Config -->
-            <div id="g_id_onload"
-                 data-client_id="{{ google_client_id }}"
-                 data-context="signin"
-                 data-ux_mode="popup"
-                 data-callback="handleCredentialResponse"
-                 data-auto_prompt="false">
+            <div class="brand">
+                <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
+                <h1>Chessalyze</h1>
             </div>
 
-            <!-- Official Dark-Theme Google Button -->
-            <div class="g_id_signin"
-                 data-type="standard"
-                 data-shape="rectangular"
-                 data-theme="filled_black"
-                 data-text="continue_with"
-                 data-size="medium"
-                 data-logo_alignment="left">
+            <div class="auth-controls">
+                {% if session.get('user') %}
+                    <div class="user-pill">
+                        <img src="{{ session['user']['picture'] }}" alt="Profile" class="user-avatar">
+                        <span class="user-name">{{ session['user']['name'] }}</span>
+                    </div>
+                    <a href="/logout" class="logout-btn">Log out</a>
+                {% else %}
+                    <div id="g_id_onload"
+                         data-client_id="{{ google_client_id }}"
+                         data-context="signin"
+                         data-ux_mode="popup"
+                         data-callback="handleCredentialResponse"
+                         data-auto_prompt="false">
+                    </div>
+
+                    <div class="g_id_signin"
+                         data-type="standard"
+                         data-shape="rectangular"
+                         data-theme="filled_black"
+                         data-text="continue_with"
+                         data-size="medium"
+                         data-logo_alignment="left">
+                    </div>
+                {% endif %}
             </div>
-        {% endif %}
-    </div>
-</header>
+        </header>
 
         {% if not username %}
-        <!-- Landing Page Split View: Hero & Search on Left, Full-Width Auto-Switching Feature Cards on Right -->
-        <main class="landing-layout">
-            <section class="hero-panel">
-                <span class="hero-badge"></span>
-                <h2>Master Every Move You Play</h2>
-                <p>Enter your Chess.com username to import your last 50 games, detect blunders with Stockfish, and get personalized coaching.</p>
+        <!-- Landing Page: Centered Hero Headline + Form on Left, Rotating Feature Slideshow on Right -->
+        <main class="landing-wrapper">
+            <h2 class="hero-headline">Master Every Move You Play</h2>
 
-                <form method="POST" action="/" class="search-form">
-                    <label for="username">Chess.com Username</label>
-                    <input type="text" id="username" name="username" placeholder="e.g. MagnusCarlsen" required>
-                    <button type="submit">Fetch Recent Games</button>
-                </form>
-            </section>
+            <div class="landing-columns">
+                <!-- Left Side: Username Form -->
+                <section class="form-panel">
+                    <form method="POST" action="/" class="search-form">
+                        <label for="username">Chess.com Username</label>
+                        <input type="text" id="username" name="username" placeholder="e.g. MagnusCarlsen" required>
+                        <button type="submit">Fetch Recent Games</button>
+                    </form>
+                </section>
 
-            <section class="features-panel">
-                <div class="section-header">
-                    <h2>Platform Features</h2>
-                </div>
+                <!-- Right Side: Rotating Feature Slideshow -->
+                <section class="slideshow-panel">
+                    <div class="slideshow-container">
+                        <div class="feature-slide active">
+                            <span class="card-tag">Engine</span>
+                            <h3>Stockfish Evaluation</h3>
+                            <p>Move-by-move centipawn loss analysis, accuracy scoring, and optimal engine suggestions for every position.</p>
+                        </div>
 
-                <div class="feature-grid">
-                    <div class="feature-card">
-                        <span class="card-tag">Engine</span>
-                        <h3>Stockfish Evaluation</h3>
-                        <p>Move-by-move centipawn loss analysis, accuracy scoring, and optimal engine suggestions for every position.</p>
+                        <div class="feature-slide">
+                            <span class="card-tag">AI Coach</span>
+                            <h3>Gemini Coach Reports</h3>
+                            <p>Automated post-game breakdowns highlighting your key strengths, recurring weaknesses, and custom training drills.</p>
+                        </div>
+
+                        <div class="feature-slide">
+                            <span class="card-tag">Visuals</span>
+                            <h3>Interactive Eval Graph</h3>
+                            <p>Track momentum swings across the entire match with color-coded move classifications and a live evaluation bar.</p>
+                        </div>
+
+                        <div class="feature-slide">
+                            <span class="card-tag">History</span>
+                            <h3>50-Game Import</h3>
+                            <p>Instantly pull your latest 50 rapid, blitz, and bullet games directly from Chess.com with a single click.</p>
+                        </div>
+
+                        <!-- Slideshow Indicator Dots -->
+                        <div class="slide-dots">
+                            <button type="button" class="dot active" data-index="0" aria-label="Slide 1"></button>
+                            <button type="button" class="dot" data-index="1" aria-label="Slide 2"></button>
+                            <button type="button" class="dot" data-index="2" aria-label="Slide 3"></button>
+                            <button type="button" class="dot" data-index="3" aria-label="Slide 4"></button>
+                        </div>
                     </div>
-
-                    <div class="feature-card">
-                        <span class="card-tag">AI Coach</span>
-                        <h3>Gemini Coach Reports</h3>
-                        <p>Automated post-game breakdowns highlighting your key strengths, recurring weaknesses, and custom training drills.</p>
-                    </div>
-
-                    <div class="feature-card">
-                        <span class="card-tag">Visuals</span>
-                        <h3>Interactive Eval Graph</h3>
-                        <p>Track momentum swings across the entire match with color-coded move classifications and a live evaluation bar.</p>
-                    </div>
-
-                    <div class="feature-card">
-                        <span class="card-tag">History</span>
-                        <h3>50-Game Import</h3>
-                        <p>Instantly pull your latest 50 rapid, blitz, and bullet games directly from Chess.com with a single click.</p>
-                    </div>
-                </div>
-            </section>
+                </section>
+            </div>
         </main>
 
         {% else %}
-        <!-- Player Profile & Past 50 Games View (Shown after searching a username) -->
+        <!-- Player Profile & Past 50 Games View -->
         <main class="profile-layout">
             <div class="profile-left">
                 <form method="POST" action="/" class="search-form">
@@ -186,5 +173,48 @@
         {% endif %}
     </div>
 
+    <script>
+        function handleCredentialResponse(response) {
+            fetch("/auth/google", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ credential: response.credential })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === "ok") {
+                    window.location.reload();
+                } else {
+                    alert("Google login failed. Please try again.");
+                }
+            });
+        }
+
+        // Auto-Rotating Feature Slideshow
+        const slides = document.querySelectorAll(".feature-slide");
+        const dots = document.querySelectorAll(".slide-dots .dot");
+
+        if (slides.length > 0) {
+            let currentSlide = 0;
+
+            function showSlide(index) {
+                slides.forEach(s => s.classList.remove("active"));
+                dots.forEach(d => d.classList.remove("active"));
+                currentSlide = (index + slides.length) % slides.length;
+                slides[currentSlide].classList.add("active");
+                dots[currentSlide].classList.add("active");
+            }
+
+            let slideInterval = setInterval(() => showSlide(currentSlide + 1), 4000);
+
+            dots.forEach(dot => {
+                dot.addEventListener("click", () => {
+                    clearInterval(slideInterval);
+                    showSlide(parseInt(dot.dataset.index, 10));
+                    slideInterval = setInterval(() => showSlide(currentSlide + 1), 4000);
+                });
+            });
+        }
+    </script>
 </body>
 </html>
