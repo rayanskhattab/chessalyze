@@ -66,6 +66,7 @@ nav a.active {
     border-bottom: 1px solid #2c2c2c;
     display: flex;
     align-items: center;
+    justify-content: space-between;
 }
 
 .brand {
@@ -88,340 +89,7 @@ nav a.active {
     margin: 0;
 }
 
-/* --- Split Profile Layout --- */
-.profile-layout {
-    display: flex;
-    align-items: flex-start;
-    gap: 32px;
-    padding: 32px 36px;
-    width: 100%;
-    max-width: none;
-}
-
-/* Left Column: Search + Profile Card */
-.profile-left {
-    flex: 0 0 340px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    position: sticky;
-    top: 32px;
-}
-
-.search-form {
-    width: 100%;
-    margin: 0;
-    padding: 24px;
-    background-color: #151515;
-    border: 1px solid #2c2c2c;
-    border-radius: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.search-form label {
-    color: #CFCFCF;
-    font-size: 0.9rem;
-    font-weight: 600;
-}
-
-.search-row {
-    display: flex;
-    gap: 10px;
-}
-
-input {
-    width: 100%;
-    padding: 11px 14px;
-    background-color: #222222;
-    color: white;
-    font-family: inherit;
-    font-size: 0.95rem;
-    border: 1px solid #333333;
-    border-radius: 8px;
-    outline: none;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-input::placeholder {
-    color: #7a7a7a;
-}
-
-input:focus {
-    border-color: #64dee9;
-    box-shadow: 0 0 0 3px rgba(100, 222, 233, 0.15);
-}
-
-button {
-    background-color: #2f939d;
-    color: white;
-    font-family: inherit;
-    font-size: 0.95rem;
-    font-weight: 600;
-    padding: 11px 20px;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background-color 0.2s ease, transform 0.15s ease;
-}
-
-button:hover {
-    background-color: #54cbd6;
-    transform: translateY(-1px);
-}
-
-/* --- Profile Dashboard Card --- */
-.profile-card {
-    width: 100%;
-    padding: 28px 24px;
-    background-color: #151515;
-    border: 1px solid #2c2c2c;
-    border-top: 3px solid #64dee9;
-    border-radius: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 12px;
-}
-
-.profile-avatar {
-    width: 92px;
-    height: 92px;
-    border-radius: 50%;
-    object-fit: cover;
-    background-color: #222222;
-    border: 3px solid #64dee9;
-    padding: 3px;
-}
-
-.profile-header {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.profile-name {
-    color: white;
-    font-size: 1.4rem;
-    font-weight: 700;
-    margin: 0;
-}
-
-.chess-title {
-    background-color: rgba(100, 222, 233, 0.15);
-    color: #64dee9;
-    border: 1px solid #64dee9;
-    font-size: 0.78rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    padding: 2px 8px;
-    border-radius: 6px;
-}
-
-.profile-location {
-    color: #9e9e9e;
-    font-size: 0.85rem;
-    margin: 0;
-}
-
-.profile-stats {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    gap: 32px;
-    padding-top: 16px;
-    margin-top: 4px;
-    border-top: 1px solid #2c2c2c;
-}
-
-.stat-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-.stat-value {
-    color: white;
-    font-size: 1.2rem;
-    font-weight: 700;
-}
-
-.stat-label {
-    color: #9e9e9e;
-    font-size: 0.78rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-/* --- Right Column: Full-Width Auto-Switching Feature Cards --- */
-.profile-right {
-    flex: 1;
-    min-width: 0;
-    width: 100%;
-}
-
-.section-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
-}
-
-.section-header h2 {
-    color: #CFCFCF;
-    font-size: 1.4rem;
-    margin: 0;
-    text-align: left;
-}
-
-.games-count {
-    color: #9e9e9e;
-    font-size: 0.9rem;
-    font-weight: 600;
-}
-
-.games-grid {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 18px;
-}
-
-.feature-card {
-    background-color: #151515;
-    border: 1px solid #2c2c2c;
-    border-top: 3px solid #2f939d;
-    border-radius: 12px;
-    padding: 22px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 16px;
-    transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.feature-card:hover {
-    transform: translateY(-4px);
-    background-color: #1f1f1f;
-    border-color: #3a3a3a;
-    border-top-color: #64dee9;
-}
-
-.card-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.time-badge {
-    font-size: 0.78rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: #9e9e9e;
-    background-color: #222222;
-    padding: 3px 8px;
-    border-radius: 6px;
-}
-
-.game-result {
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    padding: 3px 10px;
-    border-radius: 6px;
-}
-
-.result-win {
-    background-color: rgba(100, 222, 233, 0.15);
-    color: #64dee9;
-    border: 1px solid rgba(100, 222, 233, 0.4);
-}
-
-.result-loss {
-    background-color: rgba(255, 107, 107, 0.12);
-    color: #ff7b7b;
-    border: 1px solid rgba(255, 107, 107, 0.35);
-}
-
-.card-opponent h3,
-.feature-card h3 {
-    color: white;
-    font-size: 1.1rem;
-    margin: 0 0 4px 0;
-}
-
-.feature-card p {
-    color: #CFCFCF;
-    font-size: 0.92rem;
-    margin: 0;
-    text-align: left;
-}
-
-.opponent-rating {
-    color: #9e9e9e;
-    font-size: 0.85rem;
-}
-
-.analyze-form {
-    width: 100%;
-    margin: 0;
-}
-
-.analyze-btn {
-    width: 100%;
-    background-color: transparent;
-    color: #64dee9;
-    border: 1px solid #2f939d;
-    padding: 9px 14px;
-    font-size: 0.88rem;
-}
-
-.analyze-btn:hover {
-    background-color: #2f939d;
-    color: white;
-}
-
-/* --- Responsive Mobile Layout --- */
-@media (max-width: 900px) {
-    nav {
-        position: static;
-        width: 100%;
-        height: auto;
-        flex-direction: row;
-        padding-top: 0;
-    }
-
-    .page-wrapper {
-        margin-left: 0;
-        width: 100%;
-    }
-
-    .profile-layout {
-        flex-direction: column;
-        padding: 24px;
-    }
-
-    .profile-left {
-        position: static;
-        width: 100%;
-        flex: none;
-    }
-}
-.top-header {
-    height: 68px;
-    padding: 0 36px;
-    background-color: #151515;
-    border-bottom: 1px solid #2c2c2c;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
+/* --- Google Auth Controls --- */
 .auth-controls {
     display: flex;
     align-items: center;
@@ -467,4 +135,410 @@ button:hover {
     color: #ff7b7b;
     border-color: rgba(255, 107, 107, 0.4);
     background-color: rgba(255, 107, 107, 0.08);
+}
+
+/* --- Landing Page Layout --- */
+.landing-wrapper {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 40px 48px;
+    gap: 44px;
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+/* Large, Centered, Italic Headline */
+.hero-headline {
+    text-align: center;
+    font-style: italic;
+    font-size: 2.85rem;
+    font-weight: 800;
+    color: white;
+    letter-spacing: -0.5px;
+    margin: 0;
+}
+
+.landing-columns {
+    display: flex;
+    align-items: stretch;
+    gap: 36px;
+    width: 100%;
+}
+
+/* Left Column: Form */
+.form-panel {
+    flex: 1;
+    display: flex;
+}
+
+.search-form {
+    width: 100%;
+    margin: 0;
+    padding: 32px;
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-top: 3px solid #64dee9;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+}
+
+label {
+    color: #CFCFCF;
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-bottom: -6px;
+}
+
+input {
+    width: 100%;
+    padding: 13px 16px;
+    background-color: #222222;
+    color: white;
+    font-family: inherit;
+    font-size: 1rem;
+    border: 1px solid #333333;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input::placeholder {
+    color: #7a7a7a;
+}
+
+input:focus {
+    border-color: #64dee9;
+    box-shadow: 0 0 0 3px rgba(100, 222, 233, 0.15);
+}
+
+button {
+    background-color: #2f939d;
+    color: white;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 14px 24px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+button:hover {
+    background-color: #54cbd6;
+    transform: translateY(-1px);
+}
+
+/* Right Column: Rotating Feature Slideshow */
+.slideshow-panel {
+    flex: 1;
+    display: flex;
+}
+
+.slideshow-container {
+    width: 100%;
+    padding: 32px;
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-top: 3px solid #2f939d;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 230px;
+}
+
+.feature-slide {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+    animation: fadeSlide 0.45s ease;
+}
+
+.feature-slide.active {
+    display: flex;
+}
+
+@keyframes fadeSlide {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.card-tag {
+    align-self: flex-start;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #64dee9;
+    background-color: rgba(100, 222, 233, 0.12);
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+.feature-slide h3,
+.feature-card h3 {
+    color: white;
+    font-size: 1.35rem;
+    margin: 0;
+}
+
+.feature-slide p,
+.feature-card p {
+    color: #CFCFCF;
+    font-size: 0.98rem;
+    margin: 0;
+    text-align: left;
+}
+
+/* Slideshow Indicator Dots */
+.slide-dots {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 24px;
+}
+
+.slide-dots .dot {
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    border-radius: 50%;
+    background-color: #333333;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.25s ease, width 0.25s ease;
+}
+
+.slide-dots .dot.active {
+    width: 26px;
+    border-radius: 999px;
+    background-color: #64dee9;
+}
+
+/* --- Profile & Past 50 Games Layout --- */
+.profile-layout {
+    flex: 1;
+    display: flex;
+    align-items: flex-start;
+    gap: 36px;
+    padding: 36px;
+    width: 100%;
+}
+
+.profile-left {
+    flex: 0 0 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.features-panel {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+}
+
+.section-header {
+    margin-bottom: 20px;
+}
+
+.section-header h2 {
+    color: #CFCFCF;
+    font-size: 1.4rem;
+    margin: 0;
+}
+
+.feature-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+}
+
+.feature-card {
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-top: 3px solid #2f939d;
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.feature-card:hover {
+    transform: translateY(-4px);
+    background-color: #1f1f1f;
+    border-color: #3a3a3a;
+    border-top-color: #64dee9;
+}
+
+.card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.profile-card {
+    width: 100%;
+    padding: 28px 24px;
+    background-color: #151515;
+    border: 1px solid #2c2c2c;
+    border-top: 3px solid #64dee9;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+}
+
+.profile-avatar {
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
+    object-fit: cover;
+    background-color: #222222;
+    border: 3px solid #64dee9;
+    padding: 3px;
+}
+
+.profile-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.profile-name {
+    color: white;
+    font-size: 1.4rem;
+    margin: 0;
+}
+
+.chess-title {
+    background-color: rgba(100, 222, 233, 0.15);
+    color: #64dee9;
+    border: 1px solid #64dee9;
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 6px;
+}
+
+.profile-location,
+.opponent-rating {
+    color: #9e9e9e;
+    font-size: 0.85rem;
+    margin: 0;
+}
+
+.profile-stats {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+    padding-top: 16px;
+    border-top: 1px solid #2c2c2c;
+}
+
+.stat-item {
+    display: flex;
+    flex-direction: column;
+}
+
+.stat-value {
+    color: white;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.stat-label {
+    color: #9e9e9e;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+}
+
+.game-result {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 3px 9px;
+    border-radius: 6px;
+}
+
+.result-win {
+    background-color: rgba(100, 222, 233, 0.15);
+    color: #64dee9;
+    border: 1px solid rgba(100, 222, 233, 0.4);
+}
+
+.result-loss {
+    background-color: rgba(255, 107, 107, 0.12);
+    color: #ff7b7b;
+    border: 1px solid rgba(255, 107, 107, 0.35);
+}
+
+.analyze-form {
+    width: 100%;
+    margin: 0;
+}
+
+.analyze-btn {
+    width: 100%;
+    background-color: transparent;
+    color: #64dee9;
+    border: 1px solid #2f939d;
+    padding: 9px 14px;
+    font-size: 0.88rem;
+}
+
+.analyze-btn:hover {
+    background-color: #2f939d;
+    color: white;
+}
+
+/* --- Responsive Mobile Layout --- */
+@media (max-width: 960px) {
+    nav {
+        position: static;
+        width: 100%;
+        height: auto;
+        flex-direction: row;
+        padding-top: 0;
+    }
+
+    .page-wrapper {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .hero-headline {
+        font-size: 2.1rem;
+    }
+
+    .landing-columns,
+    .profile-layout {
+        flex-direction: column;
+    }
+
+    .profile-left {
+        width: 100%;
+        flex: none;
+    }
 }
