@@ -99,53 +99,51 @@ def classify_move(cp_loss):
     else:
         return "Blunder"
 @app.route("/", methods=["GET", "POST"])
-def home(): 
-    username = None
+def home():
     if request.method == "POST":
-        headers = {
-            "User-Agent": "ChessAnalyzerAI/1.0 (learning project)"
-        }
-        username = request.form["username"]
-        username = request.form["username"]
-        profileurl = f"https://api.chess.com/pub/player/{username}"
-        profileresponse = requests.get(profileurl, headers=headers) 
-        profiledata = profileresponse.json() 
-        recent_games = get_recent_games(username)
+        username = request.form.get("username", "").strip()
+        if username:
+            session["chess_username"] = username
+            return redirect("/")
 
-        for game in recent_games:
-            display_games = []
-        for game in recent_games:
-            if game["white"]["username"].lower() == username.lower():
-                opponent = game["black"]["username"]
-                opponent_rating = game["black"]["rating"]
-                result = game["white"]["result"]
-            else:
-                opponent = game["white"]["username"]
-                opponent_rating = game["white"]["rating"]
-                result = game["black"]["result"]
-            game_info = {
-                "white": game["white"]["username"],
-                "black": game["black"]["username"],
-                "white_rating": game["white"]["rating"],
-                "black_rating": game["black"]["rating"],
-                "white_result": game["white"]["result"],
-                "black_result": game["black"]["result"],
-                "time_class": game["time_class"],
-                "opponent": opponent,
-                "opponent_rating": opponent_rating,
-                "result": result,
-                "time_class": game["time_class"],
-                "uuid": game["uuid"],
-                "pgn": game["pgn"]
-            }
-            display_games.append(game_info)
-        
+    username = session.get("chess_username")
+    if not username:
+        return render_template("index.html", username=None)
 
-        return render_template("index.html", username=profiledata["username"], title=profiledata.get("title", ""), followers=profiledata["followers"], location=profiledata.get("location", "Unknown"), avatar=profiledata.get("avatar", "/static/default-avatar.png"),
-        games=display_games)
-    else:
-        return render_template("index.html")
-    
+    profile = get_player_profile(username)
+    games = get_recent_games(username)
+
+    return render_template(
+        "index.html",
+        username=username,
+        avatar=profile.get("avatar", "/static/default-avatar.png"),
+        title=profile.get("title"),
+        location=profile.get("location", "Location not listed"),
+        followers=profile.get("followers", 0),
+        games=games
+    )
+
+
+@app.route("/games", methods=["GET", "POST"])
+def games_list():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        if username:
+            session["chess_username"] = username
+            return redirect("/games")
+
+    username = session.get("chess_username")
+    if not username:
+        return render_template("games.html", username=None, games=[])
+
+    games = get_recent_games(username)
+    return render_template("games.html", username=username, games=games)
+
+
+@app.route("/switch-player", methods=["POST"])
+def switch_player():
+    session.pop("chess_username", None)
+    return redirect(request.referrer or "/")    
 
 def analyze_game(pgn):
     game = chess.pgn.read_game(StringIO(pgn))
