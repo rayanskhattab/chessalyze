@@ -1,22 +1,31 @@
-from fileinput import filename
-from multiprocessing.util import info
-from urllib import response
-from uuid import uuid4
-from flask import Flask, render_template, request 
 import json
 import os
-import requests
-import chess
-import chess.pgn
-import chess.engine
 from io import StringIO
+
+import chess
+import chess.engine
+import chess.pgn
+import requests
+from flask import Flask, jsonify, redirect, render_template, request, session
 from google import genai
-from flask import Flask, render_template, request, session, redirect, jsonify
-from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
+
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+
+stockfish_path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
+engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
+
+os.makedirs("analysis_cache", exist_ok=True)
+
+CHESS_COM_HEADERS = {
+    "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
+}
+
 
 @app.context_processor
 def inject_google_client_id():
@@ -47,55 +56,72 @@ def auth_google():
 def logout():
     session.pop("user", None)
     return redirect("/")
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-app = Flask(__name__)
-client = genai.Client(
-    api_key=os.environ["GEMINI_API_KEY"]
-)
-stockfish_path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
-engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
 
-os.makedirs("analysis_cache", exist_ok=True)
+def get_player_profile(username):
+    url = f"https://api.chess.com/pub/player/{username.lower()}"
+    res = requests.get(url, headers=CHESS_COM_HEADERS, timeout=10)
+    if res.status_code != 200:
+        return None
+    return res.json()
+
+
 def get_recent_games(username):
-    headers = {
-        "User-Agent": "ChessAnalyzerAI/1.0 (learning project)"
-    }
-    gamesurl = f"https://api.chess.com/pub/player/{username}/games/archives"
-    gamesresponse = requests.get(gamesurl, headers=headers)
-    gamesdata = gamesresponse.json()
+    gamesurl = f"https://api.chess.com/pub/player/{username.lower()}/games/archives"
+    gamesresponse = requests.get(gamesurl, headers=CHESS_COM_HEADERS, timeout=10)
+    if gamesresponse.status_code != 200:
+        return None
 
-    archives = gamesdata["archives"]
+    gamesdata = gamesresponse.json()
+    archives = gamesdata.get("archives", [])
     reverse_archives = archives[::-1]
     allgames = []
 
     for archive in reverse_archives:
-        archiveresponse = requests.get(archive, headers=headers)
+        archiveresponse = requests.get(archive, headers=CHESS_COM_HEADERS, timeout=10)
+        if archiveresponse.status_code != 200:
+            continue
         archivedata = archiveresponse.json()
-        monthlygames = archivedata["games"][::-1]  # Newest games in the month first
+        monthlygames = archivedata.get("games", [])[::-1]  # Newest games first
         allgames.extend(monthlygames)
         if len(allgames) >= 50:
             break
 
-    return allgames[:50]
+    formatted_games = []
+    for g in allgames[:50]:
+        if not g.get("pgn"):
+            continue
+        is_white = g.get("white", {}).get("username", "").lower() == username.lower()
+        player_side = g.get("white", {}) if is_white else g.get("black", {})
+        opponent_side = g.get("black", {}) if is_white else g.get("white", {})
+
+        formatted_games.append({
+            "uuid": g.get("uuid", ""),
+            "time_class": g.get("time_class", "rapid"),
+            "result": player_side.get("result", "unknown"),
+            "opponent": opponent_side.get("username", "Unknown"),
+            "opponent_rating": opponent_side.get("rating", "?"),
+            "pgn": g.get("pgn", "")
+        })
+
+    return formatted_games
+
+
 def classify_move(cp_loss):
     if cp_loss == 0:
         return "Best"
-
     elif cp_loss <= 20:
         return "Excellent"
-
     elif cp_loss <= 50:
         return "Good"
-
     elif cp_loss <= 100:
         return "Inaccuracy"
-
     elif cp_loss <= 300:
         return "Mistake"
-
     else:
         return "Blunder"
+
+
 @app.route("/", methods=["GET", "POST"])
 def home():
     if request.method == "POST":
@@ -103,8 +129,6 @@ def home():
         if username:
             session["chess_username"] = username
             return redirect("/")
-    else:
-        return render_template("index.html")
 
     username = session.get("chess_username")
     if not username:
@@ -113,10 +137,14 @@ def home():
     profile = get_player_profile(username)
     games = get_recent_games(username)
 
+    if profile is None or games is None:
+        session.pop("chess_username", None)
+        return render_template("index.html", username=None)
+
     return render_template(
         "index.html",
         username=username,
-        avatar=profile.get("avatar", "/static/default-avatar.png"),
+        avatar=profile.get("avatar", "/static/chessalyzelogo.png"),
         title=profile.get("title"),
         location=profile.get("location", "Location not listed"),
         followers=profile.get("followers", 0),
@@ -137,13 +165,18 @@ def games_list():
         return render_template("games.html", username=None, games=[])
 
     games = get_recent_games(username)
+    if games is None:
+        session.pop("chess_username", None)
+        return render_template("games.html", username=None, games=[])
+
     return render_template("games.html", username=username, games=games)
 
 
 @app.route("/switch-player", methods=["POST"])
 def switch_player():
     session.pop("chess_username", None)
-    return redirect(request.referrer or "/")    
+    return redirect(request.referrer or "/")
+
 
 def analyze_game(pgn):
     game = chess.pgn.read_game(StringIO(pgn))
@@ -174,26 +207,27 @@ def analyze_game(pgn):
 
         board.push(move)
         analysis.append({
-                "move_number": move_number,
-                "color": color,
-                "move": san_move,
-                "best_move": best_san_move,
-                "best_score": best_score,
-                "played_score": played_score,
-                "cp_loss": cp_loss,
-                "classification": classification,
-                "fen": board.fen(),
-                "evaluation": white_eval / 100,
-                "from": from_square,
-                "to": to_square
-            })
+            "move_number": move_number,
+            "color": color,
+            "move": san_move,
+            "best_move": best_san_move,
+            "best_score": best_score,
+            "played_score": played_score,
+            "cp_loss": cp_loss,
+            "classification": classification,
+            "fen": board.fen(),
+            "evaluation": white_eval / 100,
+            "from": from_square,
+            "to": to_square
+        })
     return analysis
+
+
 def generate_coach_report(analysis, stats, accuracy):
-    
     critical_moves = [
-    move for move in analysis
-    if move["classification"] in ("Blunder", "Mistake", "Inaccuracy")
-]
+        move for move in analysis
+        if move["classification"] in ("Blunder", "Mistake", "Inaccuracy")
+    ]
     prompt = f"""
 You are a professional chess coach.
 
@@ -211,32 +245,26 @@ Give:
 - Three strengths
 - Three weaknesses
 - Three training recommendations
-
 """
     try:
         response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-    )
-
+            model="gemini-2.5-flash",
+            contents=prompt,
+        )
         return {
-        "summary": response.text,
-        "strengths": [],
-        "weaknesses": [],
-        "training_recommendations": []
-    }
-
+            "summary": response.text,
+            "strengths": [],
+            "weaknesses": [],
+            "training_recommendations": []
+        }
     except Exception as e:
         print(e)
-
-        return {"summary": "The AI coach is temporarily unavailable. Please try again in a few minutes.",
-        "strengths": [],
-        "weaknesses": [],
-        "training_recommendations": []
-    }
-
-    
-
+        return {
+            "summary": "The AI coach is temporarily unavailable. Please try again in a few minutes.",
+            "strengths": [],
+            "weaknesses": [],
+            "training_recommendations": []
+        }
 
 
 @app.route("/analyze", methods=["POST", "GET"])
@@ -252,17 +280,17 @@ def analyze():
                 analysis = json.load(f)
         else:
             analysis = analyze_game(pgn)
+            with open(filename, "w") as f:
+                json.dump(analysis, f)
 
-        with open(filename, "w") as f:
-            json.dump(analysis, f)
         stats = {
-        "Best": 0,
-        "Excellent": 0,
-        "Good": 0,
-        "Inaccuracy": 0,
-        "Mistake": 0,
-        "Blunder": 0,
-    }
+            "Best": 0,
+            "Excellent": 0,
+            "Good": 0,
+            "Inaccuracy": 0,
+            "Mistake": 0,
+            "Blunder": 0,
+        }
 
         white_moves = [move for move in analysis if move["color"] == "White"]
 
@@ -272,18 +300,19 @@ def analyze():
 
         for move in white_moves:
             stats[move["classification"]] += 1
-    
+
         coach = generate_coach_report(analysis, stats, accuracy)
-    
+
         return render_template(
-        "analysis.html",
-        analysis=analysis, stats=stats, accuracy=accuracy, coach=coach
-    )    
+            "analysis.html",
+            analysis=analysis,
+            stats=stats,
+            accuracy=accuracy,
+            coach=coach
+        )
     else:
-        return render_template("analysis.html")
+        return redirect("/games")
 
 
 if __name__ == "__main__":
     app.run(debug=True)
-
-
