@@ -61,27 +61,25 @@ engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
 os.makedirs("analysis_cache", exist_ok=True)
 def get_recent_games(username):
     headers = {
-                "User-Agent": "ChessAnalyzerAI/1.0 (learning project)"
+        "User-Agent": "ChessAnalyzerAI/1.0 (learning project)"
     }
     gamesurl = f"https://api.chess.com/pub/player/{username}/games/archives"
     gamesresponse = requests.get(gamesurl, headers=headers)
     gamesdata = gamesresponse.json()
-    latest_archive = gamesdata["archives"][-1]
-    latest_response = requests.get(latest_archive, headers=headers)
-    latest_data = latest_response.json()
-    games = latest_data["games"]
+
     archives = gamesdata["archives"]
     reverse_archives = archives[::-1]
     allgames = []
+
     for archive in reverse_archives:
         archiveresponse = requests.get(archive, headers=headers)
         archivedata = archiveresponse.json()
-        monthlygames = archivedata["games"]
+        monthlygames = archivedata["games"][::-1]  # Newest games in the month first
         allgames.extend(monthlygames)
-        recent_games = allgames[:50]
         if len(allgames) >= 50:
-                    break
-    return recent_games
+            break
+
+    return allgames[:50]
 def classify_move(cp_loss):
     if cp_loss == 0:
         return "Best"
