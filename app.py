@@ -105,6 +105,8 @@ def home():
         if username:
             session["chess_username"] = username
             return redirect("/")
+    else:
+        return render_template("index.html")
 
     username = session.get("chess_username")
     if not username:
