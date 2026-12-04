@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <title>Analysis - Chessalyze</title>
+</head>
+<body>
+
+    <!-- Left Sidebar Navigation -->
+    <nav>
+        <a href="/">Home</a>
+        <a href="/games" class="active">Analysis</a>
+    </nav>
+
+    <!-- Main Page Wrapper -->
+    <div class="page-wrapper">
+        <header class="top-header">
+            <div class="brand">
+                <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
+                <h1>Chessalyze</h1>
+            </div>
+
+            <div class="auth-controls">
+                {% if session.get('user') %}
+                    <div class="user-pill">
+                        <img src="{{ session['user']['picture'] }}" alt="Profile" class="user-avatar">
+                        <span class="user-name">{{ session['user']['name'] }}</span>
+                    </div>
+                    <a href="/logout" class="logout-btn">Log out</a>
+                {% else %}
+                    <div id="g_id_onload"
+                         data-client_id="{{ google_client_id }}"
+                         data-context="signin"
+                         data-ux_mode="popup"
+                         data-callback="handleCredentialResponse"
+                         data-auto_prompt="false">
+                    </div>
+
+                    <div class="g_id_signin"
+                         data-type="standard"
+                         data-shape="rectangular"
+                         data-theme="filled_black"
+                         data-text="continue_with"
+                         data-size="medium"
+                         data-logo_alignment="left">
+                    </div>
+                {% endif %}
+            </div>
+        </header>
+
+        {% if not username %}
+        <!-- Prompt to Enter Username if Not Yet Entered -->
+        <main class="prompt-center">
+            <form method="POST" action="/games" class="search-form prompt-card">
+                <h2>Select a Player to Analyze</h2>
+                <label for="username">Chess.com Username</label>
+                <input type="text" id="username" name="username" placeholder="e.g. MagnusCarlsen" required autofocus>
+                <button type="submit">Load Games</button>
+            </form>
+        </main>
+
+        {% else %}
+        <!-- Full-Screen Scrollable Games Grid -->
+        <main class="fullscreen-games-wrapper">
+            <div class="section-header">
+                <div class="header-title-group">
+                    <h2>{{ username }}'s Recent Games</h2>
+                    <span class="games-count">{{ games|length }} Games (Newest First)</span>
+                </div>
+
+                <form method="POST" action="/switch-player" class="inline-switch-form">
+                    <button type="submit" class="switch-player-btn">Change Username</button>
+                </form>
+            </div>
+
+            <div class="feature-grid fullscreen-grid">
+                {% for game in games %}
+                <div class="feature-card">
+                    <div class="card-top">
+                        <span class="card-tag">{{ game.time_class }}</span>
+                        <span class="game-result {{ 'result-win' if game.result == 'win' else 'result-loss' }}">
+                            {{ game.result }}
+                        </span>
+                    </div>
+
+                    <div>
+                        <h3>vs. {{ game.opponent }}</h3>
+                        <p class="opponent-rating">Rating: {{ game.opponent_rating }}</p>
+                    </div>
+
+                    <form method="POST" action="/analyze" class="analyze-form">
+                        <input type="hidden" name="uuid" value="{{ game.uuid }}">
+                        <input type="hidden" name="pgn" value="{{ game.pgn }}">
+                        <button type="submit" class="analyze-btn">Analyze Game</button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+        </main>
+        {% endif %}
+    </div>
+
+    <script>
+        function handleCredentialResponse(response) {
+            fetch("/auth/google", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ credential: response.credential })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === "ok") {
+                    window.location.reload();
+                } else {
+                    alert("Google login failed. Please try again.");
+                }
+            });
+        }
+    </script>
+</body>
+</html>
