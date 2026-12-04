@@ -596,3 +596,76 @@ button:hover {
         padding-right: 0;
     }
 }
+
+/* --- Centered Username Prompt (When Visiting /games Without a Username) --- */
+.prompt-center {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 36px;
+}
+
+.prompt-card {
+    max-width: 440px;
+    width: 100%;
+}
+
+.prompt-card h2 {
+    color: white;
+    font-size: 1.45rem;
+    margin: 0 0 4px 0;
+    text-align: left;
+}
+
+/* --- Full-Screen Games List (/games) --- */
+.fullscreen-games-wrapper {
+    height: calc(100vh - 68px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 28px 36px;
+    width: 100%;
+}
+
+.fullscreen-games-wrapper .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: 20px;
+}
+
+.header-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+}
+
+.games-count {
+    color: #9e9e9e;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.inline-switch-form {
+    margin: 0;
+}
+
+.switch-player-btn {
+    background-color: transparent;
+    color: #9e9e9e;
+    border: 1px solid #333333;
+    padding: 8px 14px;
+    font-size: 0.85rem;
+}
+
+.switch-player-btn:hover {
+    background-color: #222222;
+    color: #64dee9;
+    border-color: #64dee9;
+}
+
+.fullscreen-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
