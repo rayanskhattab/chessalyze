@@ -16,9 +16,7 @@ from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-in-prod")
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
-
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
 
 @app.context_processor
 def inject_google_client_id():
