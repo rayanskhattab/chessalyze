@@ -329,12 +329,14 @@ button:hover {
 }
 
 /* --- Profile & Past 50 Games Layout --- */
+/* --- Viewport-Locked Profile & Past 50 Games Layout --- */
 .profile-layout {
-    flex: 1;
+    height: calc(100vh - 68px);
+    overflow: hidden;
     display: flex;
-    align-items: flex-start;
+    align-items: stretch;
     gap: 36px;
-    padding: 36px;
+    padding: 32px 36px;
     width: 100%;
 }
 
@@ -343,15 +345,60 @@ button:hover {
     display: flex;
     flex-direction: column;
     gap: 20px;
+    overflow-y: auto;
 }
 
 .features-panel {
     flex: 1;
     width: 100%;
     min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 }
 
 .section-header {
+    flex-shrink: 0;
+    margin-bottom: 16px;
+}
+
+.section-header h2 {
+    color: #CFCFCF;
+    font-size: 1.4rem;
+    margin: 0;
+}
+
+/* Scrollable Container for the 50 Game Cards */
+.feature-grid {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    padding-right: 12px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    align-content: start;
+    gap: 20px;
+}
+
+/* Custom Dark Scrollbar */
+.feature-grid::-webkit-scrollbar {
+    width: 8px;
+}
+
+.feature-grid::-webkit-scrollbar-track {
+    background: #151515;
+    border-radius: 4px;
+}
+
+.feature-grid::-webkit-scrollbar-thumb {
+    background: #2c2c2c;
+    border-radius: 4px;
+}
+
+.feature-grid::-webkit-scrollbar-thumb:hover {
+    background: #4a4a4a;
+}.section-header {
     margin-bottom: 20px;
 }
 
@@ -535,10 +582,17 @@ button:hover {
     .landing-columns,
     .profile-layout {
         flex-direction: column;
+        height: auto;
+        overflow: visible;
     }
 
     .profile-left {
         width: 100%;
         flex: none;
+    }
+
+    .feature-grid {
+        overflow-y: visible;
+        padding-right: 0;
     }
 }
