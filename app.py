@@ -251,30 +251,25 @@ class CoachReport(BaseModel):
 
 def generate_coach_report(analysis, stats, accuracy):
     compact_moves = [
-        f"{i + 1}. {m['move_number']}. {'...' if m['color'] == 'Black' else ''}{m['move']} "
-        f"({m['classification']}, best: {m['best_move']}, eval: {m['evaluation']:+.2f})"
+        f"{i + 1}.{m['move']}({m['classification']},best:{m['best_move']},eval:{m['evaluation']:+.1f})"
         for i, m in enumerate(analysis)
     ]
 
     prompt = f"""
-You are a friendly, sharp chess coach reviewing a game.
-Game Accuracy: {accuracy}%
-Move Stats: {stats}
+You are a sharp chess coach. Accuracy: {accuracy}%. Stats: {stats}.
+Moves ({len(analysis)} total): {" ".join(compact_moves)}
 
-Full Move List ({len(analysis)} half-moves):
-{chr(10).join(compact_moves)}
-
-Return:
-1. summary: A concise 2-3 sentence overview of the game.
-2. strengths: 3 specific things played well.
-3. weaknesses: 3 specific areas to improve.
-4. training_recommendations: 3 actionable practice drills.
-5. move_explanations: A list of EXACTLY {len(analysis)} strings—one brief, insightful 1-sentence coaching note for each half-move in exact order (index 0 = first half-move, etc.), explaining why the move worked or what the best move accomplished.
+Return JSON:
+- summary: 2-sentence game overview.
+- strengths: 3 short bullet points.
+- weaknesses: 3 short bullet points.
+- training_recommendations: 3 short drills.
+- move_explanations: EXACTLY {len(analysis)} ultra-concise coaching notes (max 12 words each) in exact order.
 """
 
     fallback_models = [
-        "gemini-3.5-flash-lite",
         "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
 
@@ -293,114 +288,63 @@ Return:
             return data
         except Exception as e:
             print(f"GEMINI ERROR ({model_name}):", repr(e))
-            time.sleep(1)
 
     return {
         "ai_available": False,
-        "summary": "The AI coach is temporarily busy due to high server demand. Stockfish analysis is ready—try again in a minute for full AI commentary.",
+        "summary": "The AI coach is temporarily busy. Stockfish analysis is loaded below.",
         "strengths": [],
         "weaknesses": [],
         "training_recommendations": [],
         "move_explanations": []
     }
-
 @app.route("/analyze", methods=["POST", "GET"])
-def analyze():
-    if request.method == "POST":
-        uuid = request.form.get("uuid", "").strip()
-        pgn = request.form.get("pgn", "")
-        if not uuid or not pgn:
-            return redirect("/games")
+def generate_coach_report(analysis, stats, accuracy):
+    compact_moves = [
+        f"{i + 1}.{m['move']}({m['classification']},best:{m['best_move']},eval:{m['evaluation']:+.1f})"
+        for i, m in enumerate(analysis)
+    ]
 
-        os.makedirs("analysis_cache", exist_ok=True)
-        with open(f"analysis_cache/{uuid}.pgn", "w") as f:
-            f.write(pgn)
+    prompt = f"""
+You are a sharp chess coach. Accuracy: {accuracy}%. Stats: {stats}.
+Moves ({len(analysis)} total): {" ".join(compact_moves)}
 
-        session["pending_uuid"] = uuid
-        return redirect("/analyze")
+Return JSON:
+- summary: 2-sentence game overview.
+- strengths: 3 short bullet points.
+- weaknesses: 3 short bullet points.
+- training_recommendations: 3 short drills.
+- move_explanations: EXACTLY {len(analysis)} ultra-concise coaching notes (max 12 words each) in exact order.
+"""
 
-    uuid = session.get("pending_uuid")
-    if not uuid or not os.path.exists(f"analysis_cache/{uuid}.pgn"):
-        return redirect("/games")
+    fallback_models = [
+        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+    ]
 
-    return render_template(
-        "analysis.html",
-        loading=True,
-        analysis=[],
-        stats={"Best": 0, "Excellent": 0, "Good": 0, "Inaccuracy": 0, "Mistake": 0, "Blunder": 0},
-        accuracy=0,
-        coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
-    )
+    for model_name in fallback_models:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": CoachReport,
+                },
+            )
+            data = json.loads(response.text)
+            data["ai_available"] = True
+            return data
+        except Exception as e:
+            print(f"GEMINI ERROR ({model_name}):", repr(e))
 
-@app.route("/api/analyze", methods=["POST"])
-def api_analyze():
-    try:
-        uuid = session.get("pending_uuid")
-        pgn_path = f"analysis_cache/{uuid}.pgn" if uuid else ""
-
-        if not uuid or not os.path.exists(pgn_path):
-            return jsonify({"error": "No game selected. Please go back and pick a game."}), 400
-
-        with open(pgn_path) as f:
-            pgn = f.read()
-
-        filename = f"analysis_cache/{uuid}.json"
-        coach_filename = f"analysis_cache/{uuid}_coach.json"
-
-        if os.path.exists(filename):
-            with open(filename) as f:
-                analysis = json.load(f)
-        else:
-            analysis = analyze_game(pgn)
-            with open(filename, "w") as f:
-                json.dump(analysis, f)
-
-        stats = {
-            "Best": 0,
-            "Excellent": 0,
-            "Good": 0,
-            "Inaccuracy": 0,
-            "Mistake": 0,
-            "Blunder": 0,
-        }
-
-        white_moves = [move for move in analysis if move["color"] == "White"]
-        total_cp_loss = sum(move["cp_loss"] for move in white_moves)
-        average_cp_loss = total_cp_loss / len(white_moves) if len(white_moves) > 0 else 0
-        accuracy = max(0, round(100 - average_cp_loss / 2, 1))
-
-        for move in white_moves:
-            stats[move["classification"]] += 1
-
-        if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
-            with open(coach_filename) as f:
-                coach = json.load(f)
-        else:
-            coach = generate_coach_report(analysis, stats, accuracy)
-            explanations = coach.get("move_explanations", [])
-
-            for i, move in enumerate(analysis):
-                move["explanation"] = (
-                    explanations[i]
-                    if i < len(explanations) and explanations[i]
-                    else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
-                )
-
-            if coach.get("ai_available"):
-                with open(filename, "w") as f:
-                    json.dump(analysis, f)
-                with open(coach_filename, "w") as f:
-                    json.dump(coach, f)
-
-        return jsonify({
-            "analysis": analysis,
-            "stats": stats,
-            "accuracy": accuracy,
-            "coach": coach
-        })
-    except Exception as e:
-        print("API ANALYZE ERROR:", repr(e))
-        return jsonify({"error": f"Server error: {type(e).__name__} - {str(e)}"}), 500
-    
+    return {
+        "ai_available": False,
+        "summary": "The AI coach is temporarily busy. Stockfish analysis is loaded below.",
+        "strengths": [],
+        "weaknesses": [],
+        "training_recommendations": [],
+        "move_explanations": []
+    }    
 if __name__ == "__main__":
     app.run(debug=True)
