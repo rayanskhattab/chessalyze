@@ -358,7 +358,7 @@ def api_analyze():
             )
         if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
             with open(coach_filename) as f:
-            coach = json.load(f)
+                coach = json.load(f)
         else:
             coach = generate_coach_report(analysis, stats, accuracy)
             explanations = coach.get("move_explanations", [])
