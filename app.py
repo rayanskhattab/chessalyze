@@ -328,18 +328,18 @@ def analyze():
         coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
     )
 fetch("/api/analyze", { method: "POST" })
-    .then(async res => {
-        const text = await res.text();
-        let data;
-        try {
+.then(async res => {
+    const text = await res.text();
+    let data;
+    try {
             data = JSON.parse(text);
         } catch {
-            throw new Error(`Server returned HTML (${res.status}) instead of JSON. Check Render logs.`);
+        throw new Error(`Server returned HTML (${res.status}) instead of JSON. Check Render logs.`);
         }
-        if (!res.ok) {
-            throw new Error(data.error || `Server error (${res.status})`);
+    if (!res.ok) {
+        throw new Error(data.error || `Server error (${res.status})`);
         }
-        return data;
+    return data;
     })
     .then(data => {
         populateAnalysisUI(data);
