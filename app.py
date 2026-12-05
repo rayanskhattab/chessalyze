@@ -318,7 +318,7 @@ def api_analyze():
     filename = f"analysis_cache/{uuid}.json"
     coach_filename = f"analysis_cache/{uuid}_coach.json"
 
-   if os.path.exists(filename):
+    if os.path.exists(filename):
         with open(filename) as f:
             analysis = json.load(f)
     else:
