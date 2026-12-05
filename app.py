@@ -1,6 +1,5 @@
 import json
 import os
-import time
 from io import StringIO
 
 import chess
@@ -70,7 +69,7 @@ def logout():
 
 
 def get_player_profile(username):
-    url = f"https://api.chess.com/pub/player/{username.lower()}"
+    url = "https://api.chess.com/pub/player/" + username.lower()
     res = requests.get(url, headers=CHESS_COM_HEADERS, timeout=10)
     if res.status_code != 200:
         return None
@@ -78,7 +77,7 @@ def get_player_profile(username):
 
 
 def get_recent_games(username):
-    gamesurl = f"https://api.chess.com/pub/player/{username.lower()}/games/archives"
+    gamesurl = "https://api.chess.com/pub/player/" + username.lower() + "/games/archives"
     gamesresponse = requests.get(gamesurl, headers=CHESS_COM_HEADERS, timeout=10)
     if gamesresponse.status_code != 200:
         return None
@@ -309,41 +308,6 @@ def analyze():
         if not uuid or not pgn:
             return redirect("/games")
 
-        os.makedirs("analysis_cache", exist_ok=True)
-        with open("analysis_cache/" + uuid + ".pgn", "w") as f:
-            f.write(pgn)
-
-        session["pending_uuid"] = uuid
-        return redirect("/analyze")
-
-    uuid = session.get("pending_uuid")
-    if not uuid or not os.path.exists("analysis_cache/" + uuid + ".pgn"):
-        return redirect("/games")
-
-    return render_template(
-        "analysis.html",
-        uuid=uuid,
-        loading=True,
-        analysis=[],
-        stats={"Best": 0, "Excellent": 0, "Good": 0, "Inaccuracy": 0, "Mistake": 0, "Blunder": 0},
-        accuracy=0,
-        coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
-    )
-
-
-@app.route("/api/analyze", methods=["POST"])
-def api_analyze():
-    try:
-        payload = request.get_json(silent=True) or {}
-        uuid = payload.get("uuid") or session.get("pending_uuid")
-        pgn_path = "analysis_cache/" + uuid + ".pgn" if uuid else ""
-
-        if not uuid or not os.path.exists(pgn_path):
-            return jsonify({"error": "No game selected. Please go back and pick a game."}), 400
-
-        with open(pgn_path) as f:
-            pgn = f.read()
-
         filename = "analysis_cache/" + uuid + ".json"
         coach_filename = "analysis_cache/" + uuid + "_coach.json"
 
@@ -394,15 +358,15 @@ def api_analyze():
                 with open(coach_filename, "w") as f:
                     json.dump(coach, f)
 
-        return jsonify({
-            "analysis": analysis,
-            "stats": stats,
-            "accuracy": accuracy,
-            "coach": coach
-        })
-    except Exception as e:
-        print("API ANALYZE ERROR:", repr(e))
-        return jsonify({"error": "Server error: " + type(e).__name__ + " - " + str(e)}), 500
+        return render_template(
+            "analysis.html",
+            analysis=analysis,
+            stats=stats,
+            accuracy=accuracy,
+            coach=coach
+        )
+
+    return redirect("/games")
 
 
 if __name__ == "__main__":
