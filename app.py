@@ -1,7 +1,7 @@
 import json
 import os
 from io import StringIO
-
+import time
 import chess
 import chess.engine
 import chess.pgn
@@ -271,55 +271,38 @@ Return:
 4. training_recommendations: 3 actionable practice drills.
 5. move_explanations: A list of EXACTLY {len(analysis)} strings—one brief, insightful 1-sentence coaching note for each half-move in exact order (index 0 = first half-move, etc.), explaining why the move worked or what the best move accomplished.
 """
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_schema": CoachReport,
-            },
-        )
-        return json.loads(response.text)
-    except Exception as e:
-        print("GEMINI ERROR:", repr(e))
-        return {
-            "summary": "The AI coach is temporarily unavailable. Please try again in a few minutes.",
-            "strengths": [],
-            "weaknesses": [],
-            "training_recommendations": [],
-            "move_explanations": []
-        }
-        
-@app.route("/analyze", methods=["POST", "GET"])
-def analyze():
-    if request.method == "POST":
-        uuid = request.form.get("uuid", "").strip()
-        pgn = request.form.get("pgn", "")
-        if not uuid or not pgn:
-            return redirect("/games")
 
-        # Save PGN to disk so it never exceeds the 4KB session cookie limit
-        pgn_path = f"analysis_cache/{uuid}.pgn"
-        with open(pgn_path, "w") as f:
-            f.write(pgn)
+    fallback_models = [
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+    ]
 
-        session["pending_uuid"] = uuid
-        return redirect("/analyze")
+    for model_name in fallback_models:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": CoachReport,
+                },
+            )
+            data = json.loads(response.text)
+            data["ai_available"] = True
+            return data
+        except Exception as e:
+            print(f"GEMINI ERROR ({model_name}):", repr(e))
+            time.sleep(1)
 
-    uuid = session.get("pending_uuid")
-    if not uuid or not os.path.exists(f"analysis_cache/{uuid}.pgn"):
-        return redirect("/games")
-
-    return render_template(
-        "analysis.html",
-        loading=True,
-        analysis=[],
-        stats={"Best": 0, "Excellent": 0, "Good": 0, "Inaccuracy": 0, "Mistake": 0, "Blunder": 0},
-        accuracy=0,
-        coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
-    )
-
+    return {
+        "ai_available": False,
+        "summary": "The AI coach is temporarily busy due to high server demand. Stockfish analysis is ready—try again in a minute for full AI commentary.",
+        "strengths": [],
+        "weaknesses": [],
+        "training_recommendations": [],
+        "move_explanations": []
+    }
 
 @app.route("/api/analyze", methods=["POST"])
 def api_analyze():
@@ -335,11 +318,13 @@ def api_analyze():
     filename = f"analysis_cache/{uuid}.json"
     coach_filename = f"analysis_cache/{uuid}_coach.json"
 
-    if os.path.exists(filename):
+   if os.path.exists(filename):
         with open(filename) as f:
             analysis = json.load(f)
     else:
         analysis = analyze_game(pgn)
+        with open(filename, "w") as f:
+            json.dump(analysis, f)
 
     stats = {
         "Best": 0,
@@ -371,6 +356,25 @@ def api_analyze():
                 if i < len(explanations) and explanations[i]
                 else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
             )
+        if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
+        with open(coach_filename) as f:
+            coach = json.load(f)
+    else:
+        coach = generate_coach_report(analysis, stats, accuracy)
+        explanations = coach.get("move_explanations", [])
+
+        for i, move in enumerate(analysis):
+            move["explanation"] = (
+                explanations[i]
+                if i < len(explanations) and explanations[i]
+                else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
+            )
+
+        if coach.get("ai_available"):
+            with open(filename, "w") as f:
+                json.dump(analysis, f)
+            with open(coach_filename, "w") as f:
+                json.dump(coach, f)
 
         with open(filename, "w") as f:
             json.dump(analysis, f)
