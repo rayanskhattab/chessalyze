@@ -13,6 +13,9 @@ from google.oauth2 import id_token
 from pydantic import BaseModel
 
 app = Flask(__name__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CACHE_DIR = os.path.join(BASE_DIR, "analysis_cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
 
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
@@ -269,7 +272,9 @@ def generate_coach_report(analysis, stats, accuracy):
     )
 
     fallback_models = [
+        "gemini-2.5-flash-lite",
         "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
     ]
 
     for model_name in fallback_models:
@@ -306,13 +311,16 @@ def analyze():
         if not uuid or not pgn:
             return redirect("/games")
 
-        filename = "analysis_cache/" + uuid + ".json"
-        coach_filename = "analysis_cache/" + uuid + "_coach.json"
+        safe_uuid = "".join(c for c in uuid if c.isalnum() or c in ("-", "_"))
+        filename = os.path.join(CACHE_DIR, safe_uuid + ".json")
+        coach_filename = os.path.join(CACHE_DIR, safe_uuid + "_coach.json")
 
         if os.path.exists(filename):
+            print("CACHE HIT (Stockfish):", filename)
             with open(filename) as f:
                 analysis = json.load(f)
         else:
+            print("CACHE MISS (Stockfish):", filename)
             analysis = analyze_game(pgn)
             with open(filename, "w") as f:
                 json.dump(analysis, f)
@@ -334,10 +342,12 @@ def analyze():
         for move in white_moves:
             stats[move["classification"]] += 1
 
-        if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
+        if os.path.exists(coach_filename) and analysis and "explanation" in analysis[0]:
+            print("CACHE HIT (Coach):", coach_filename)
             with open(coach_filename) as f:
                 coach = json.load(f)
         else:
+            print("CACHE MISS (Coach):", coach_filename)
             coach = generate_coach_report(analysis, stats, accuracy)
             explanations = coach.get("move_explanations", [])
 
@@ -365,7 +375,6 @@ def analyze():
         )
 
     return redirect("/games")
-
 
 if __name__ == "__main__":
     app.run(debug=True)
