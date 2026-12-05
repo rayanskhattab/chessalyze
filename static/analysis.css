@@ -623,16 +623,10 @@ td.blunder { color: #ef4444; font-weight: 700; }
 
 /* --- AI Move Coach Callout Box --- */
 .move-coach-box {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    background-color: #151515;
-    border: 1px solid #2c2c2c;
-    border-left: 4px solid #64dee9;
-    border-radius: 12px;
-    padding: 14px 18px;
-    margin-bottom: 16px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    position: sticky;
+    top: 16px;
+    z-index: 20;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 .coach-pop {
