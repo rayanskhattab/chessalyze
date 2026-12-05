@@ -57,6 +57,26 @@
 
             <!-- Scrollable Right Analysis Panel -->
             <div class="right-panel">
+                <!-- Live Move Coach Callout -->
+<div class="move-coach-box" id="move-coach-box">
+    <div class="coach-icon-badge" aria-hidden="true">
+        <svg class="cyan-magnifier" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10.5" cy="10.5" r="6.5"></circle>
+            <line x1="15.5" y1="15.5" x2="21" y2="21"></line>
+            <!-- Sparkle inside lens -->
+            <path d="M10.5 7.5v6M7.5 10.5h6" stroke-width="1.8"></path>
+        </svg>
+    </div>
+    <div class="coach-message-content">
+        <div class="coach-message-header">
+            <span class="coach-label">AI Coach</span>
+            <span class="coach-move-badge" id="coach-move-badge">Starting Position</span>
+        </div>
+        <p class="coach-explanation-text" id="coach-explanation-text">
+            Select any move or use the arrow keys to inspect the AI coach's breakdown of each position.
+        </p>
+    </div>
+</div>
                 <h2>Summary</h2>
 
                 <div class="accuracy-card">
@@ -171,6 +191,30 @@
     </script>
 
     <script>
+    const coachBadgeEl = document.getElementById("coach-move-badge");
+const coachTextEl = document.getElementById("coach-explanation-text");
+const coachBoxEl = document.getElementById("move-coach-box");
+
+function updateCoachCallout(move) {
+    if (!coachTextEl || !coachBadgeEl) return;
+
+    // Trigger subtle pop animation on move change
+    coachBoxEl.classList.remove("coach-pop");
+    void coachBoxEl.offsetWidth;
+    coachBoxEl.classList.add("coach-pop");
+
+    if (!move) {
+        coachBadgeEl.textContent = "Starting Position";
+        coachBadgeEl.className = "coach-move-badge";
+        coachTextEl.textContent = "Select any move or use the arrow keys to inspect the AI coach's breakdown of each position.";
+        return;
+    }
+
+    const prefix = move.color === "Black" ? `${move.move_number}... ` : `${move.move_number}. `;
+    coachBadgeEl.textContent = `${prefix}${move.move} · ${move.classification}`;
+    coachBadgeEl.className = `coach-move-badge badge-${move.classification.toLowerCase()}`;
+    coachTextEl.textContent = move.explanation || `${move.classification} move. Best was ${move.best_move}.`;
+}
     const rows = document.querySelectorAll("tr[data-fen]");
 
     rows.forEach(function(row) {
