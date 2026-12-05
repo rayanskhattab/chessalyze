@@ -294,16 +294,23 @@ Return:
 @app.route("/analyze", methods=["POST", "GET"])
 def analyze():
     if request.method == "POST":
-        uuid = request.form.get("uuid", "")
+        uuid = request.form.get("uuid", "").strip()
         pgn = request.form.get("pgn", "")
-        session["pending_analysis"] = {"uuid": uuid, "pgn": pgn}
+        if not uuid or not pgn:
+            return redirect("/games")
+
+        # Save PGN to disk so it never exceeds the 4KB session cookie limit
+        pgn_path = f"analysis_cache/{uuid}.pgn"
+        with open(pgn_path, "w") as f:
+            f.write(pgn)
+
+        session["pending_uuid"] = uuid
         return redirect("/analyze")
 
-    pending = session.get("pending_analysis")
-    if not pending or not pending.get("pgn"):
+    uuid = session.get("pending_uuid")
+    if not uuid or not os.path.exists(f"analysis_cache/{uuid}.pgn"):
         return redirect("/games")
 
-    # Render immediately with loading=True (no blocking Stockfish/Gemini call yet)
     return render_template(
         "analysis.html",
         loading=True,
@@ -316,12 +323,15 @@ def analyze():
 
 @app.route("/api/analyze", methods=["POST"])
 def api_analyze():
-    pending = session.get("pending_analysis")
-    if not pending or not pending.get("pgn"):
-        return jsonify({"error": "No game selected"}), 400
+    uuid = session.get("pending_uuid")
+    pgn_path = f"analysis_cache/{uuid}.pgn" if uuid else ""
 
-    uuid = pending["uuid"]
-    pgn = pending["pgn"]
+    if not uuid or not os.path.exists(pgn_path):
+        return jsonify({"error": "No game selected. Please pick a game again."}), 400
+
+    with open(pgn_path) as f:
+        pgn = f.read()
+
     filename = f"analysis_cache/{uuid}.json"
     coach_filename = f"analysis_cache/{uuid}_coach.json"
 
@@ -372,6 +382,5 @@ def api_analyze():
         "stats": stats,
         "accuracy": accuracy,
         "coach": coach
-    })
-if __name__ == "__main__":
+    })if __name__ == "__main__":
     app.run(debug=True)
