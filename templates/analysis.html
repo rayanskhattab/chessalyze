@@ -21,6 +21,14 @@
     <!-- Main App Wrapper (Clears the 250px Sidebar) -->
     <div class="page-wrapper">
         <header class="top-header">
+            <!-- Loading Screen Overlay -->
+<div id="analysis-loading-screen" class="loading-overlay">
+    <div class="loading-card">
+        <div class="cyan-spinner"></div>
+        <h2>Analyzing Your Game...</h2>
+        <p id="loading-status-text">Running Stockfish engine evaluation and generating AI coach insights.</p>
+    </div>
+</div>
             <div class="brand">
                 <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
                 <h1>Game Analysis</h1>
