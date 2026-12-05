@@ -304,6 +304,34 @@ Return:
         "move_explanations": []
     }
 
+@app.route("/analyze", methods=["POST", "GET"])
+def analyze():
+    if request.method == "POST":
+        uuid = request.form.get("uuid", "").strip()
+        pgn = request.form.get("pgn", "")
+        if not uuid or not pgn:
+            return redirect("/games")
+
+        os.makedirs("analysis_cache", exist_ok=True)
+        with open(f"analysis_cache/{uuid}.pgn", "w") as f:
+            f.write(pgn)
+
+        session["pending_uuid"] = uuid
+        return redirect("/analyze")
+
+    uuid = session.get("pending_uuid")
+    if not uuid or not os.path.exists(f"analysis_cache/{uuid}.pgn"):
+        return redirect("/games")
+
+    return render_template(
+        "analysis.html",
+        loading=True,
+        analysis=[],
+        stats={"Best": 0, "Excellent": 0, "Good": 0, "Inaccuracy": 0, "Mistake": 0, "Blunder": 0},
+        accuracy=0,
+        coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
+    )
+
 @app.route("/api/analyze", methods=["POST"])
 def api_analyze():
     uuid = session.get("pending_uuid")
