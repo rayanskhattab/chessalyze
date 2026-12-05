@@ -294,65 +294,84 @@ Return:
 @app.route("/analyze", methods=["POST", "GET"])
 def analyze():
     if request.method == "POST":
-        uuid = request.form["uuid"]
-        pgn = request.form["pgn"]
+        uuid = request.form.get("uuid", "")
+        pgn = request.form.get("pgn", "")
+        session["pending_analysis"] = {"uuid": uuid, "pgn": pgn}
+        return redirect("/analyze")
 
-        filename = f"analysis_cache/{uuid}.json"
-        coach_filename = f"analysis_cache/{uuid}_coach.json"
-
-        if os.path.exists(filename):
-            with open(filename) as f:
-                analysis = json.load(f)
-        else:
-            analysis = analyze_game(pgn)
-
-        stats = {
-            "Best": 0,
-            "Excellent": 0,
-            "Good": 0,
-            "Inaccuracy": 0,
-            "Mistake": 0,
-            "Blunder": 0,
-        }
-
-        white_moves = [move for move in analysis if move["color"] == "White"]
-
-        total_cp_loss = sum(move["cp_loss"] for move in white_moves)
-        average_cp_loss = total_cp_loss / len(white_moves) if len(white_moves) > 0 else 0
-        accuracy = max(0, round(100 - average_cp_loss / 2, 1))
-
-        for move in white_moves:
-            stats[move["classification"]] += 1
-
-        # Reuse cached coach report if already saved, otherwise generate & cache it
-        if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
-            with open(coach_filename) as f:
-                coach = json.load(f)
-        else:
-            coach = generate_coach_report(analysis, stats, accuracy)
-            explanations = coach.get("move_explanations", [])
-
-            for i, move in enumerate(analysis):
-                move["explanation"] = (
-                    explanations[i]
-                    if i < len(explanations) and explanations[i]
-                    else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
-                )
-
-            with open(filename, "w") as f:
-                json.dump(analysis, f)
-            with open(coach_filename, "w") as f:
-                json.dump(coach, f)
-
-        return render_template(
-            "analysis.html",
-            analysis=analysis,
-            stats=stats,
-            accuracy=accuracy,
-            coach=coach
-        )
-    else:
+    pending = session.get("pending_analysis")
+    if not pending or not pending.get("pgn"):
         return redirect("/games")
 
+    # Render immediately with loading=True (no blocking Stockfish/Gemini call yet)
+    return render_template(
+        "analysis.html",
+        loading=True,
+        analysis=[],
+        stats={"Best": 0, "Excellent": 0, "Good": 0, "Inaccuracy": 0, "Mistake": 0, "Blunder": 0},
+        accuracy=0,
+        coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
+    )
+
+
+@app.route("/api/analyze", methods=["POST"])
+def api_analyze():
+    pending = session.get("pending_analysis")
+    if not pending or not pending.get("pgn"):
+        return jsonify({"error": "No game selected"}), 400
+
+    uuid = pending["uuid"]
+    pgn = pending["pgn"]
+    filename = f"analysis_cache/{uuid}.json"
+    coach_filename = f"analysis_cache/{uuid}_coach.json"
+
+    if os.path.exists(filename):
+        with open(filename) as f:
+            analysis = json.load(f)
+    else:
+        analysis = analyze_game(pgn)
+
+    stats = {
+        "Best": 0,
+        "Excellent": 0,
+        "Good": 0,
+        "Inaccuracy": 0,
+        "Mistake": 0,
+        "Blunder": 0,
+    }
+
+    white_moves = [move for move in analysis if move["color"] == "White"]
+    total_cp_loss = sum(move["cp_loss"] for move in white_moves)
+    average_cp_loss = total_cp_loss / len(white_moves) if len(white_moves) > 0 else 0
+    accuracy = max(0, round(100 - average_cp_loss / 2, 1))
+
+    for move in white_moves:
+        stats[move["classification"]] += 1
+
+    if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
+        with open(coach_filename) as f:
+            coach = json.load(f)
+    else:
+        coach = generate_coach_report(analysis, stats, accuracy)
+        explanations = coach.get("move_explanations", [])
+
+        for i, move in enumerate(analysis):
+            move["explanation"] = (
+                explanations[i]
+                if i < len(explanations) and explanations[i]
+                else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
+            )
+
+        with open(filename, "w") as f:
+            json.dump(analysis, f)
+        with open(coach_filename, "w") as f:
+            json.dump(coach, f)
+
+    return jsonify({
+        "analysis": analysis,
+        "stats": stats,
+        "accuracy": accuracy,
+        "coach": coach
+    })
 if __name__ == "__main__":
     app.run(debug=True)
