@@ -1,7 +1,8 @@
 import json
 import os
-from io import StringIO
 import time
+from io import StringIO
+
 import chess
 import chess.engine
 import chess.pgn
@@ -10,6 +11,7 @@ from flask import Flask, jsonify, redirect, render_template, request, session
 from google import genai
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
+from pydantic import BaseModel
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
@@ -26,6 +28,14 @@ os.makedirs("analysis_cache", exist_ok=True)
 CHESS_COM_HEADERS = {
     "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
 }
+
+
+class CoachReport(BaseModel):
+    summary: str
+    strengths: list[str]
+    weaknesses: list[str]
+    training_recommendations: list[str]
+    move_explanations: list[str]
 
 
 @app.context_processor
@@ -185,9 +195,8 @@ def analyze_game(pgn):
     moves = list(game.mainline_moves())
     positions = []
 
-    # Evaluate each position once
     for move in moves:
-        info = engine.analyse(board, chess.engine.Limit(time=0.02))
+        info = engine.analyse(board, chess.engine.Limit(time=0.015))
         best_move = info["pv"][0]
         positions.append({
             "fen": board.fen(),
@@ -201,8 +210,7 @@ def analyze_game(pgn):
         })
         board.push(move)
 
-    # Evaluate final position once
-    final_info = engine.analyse(board, chess.engine.Limit(time=0.02))
+    final_info = engine.analyse(board, chess.engine.Limit(time=0.015))
     final_white_score = final_info["score"].white().score(mate_score=1000)
 
     analysis = []
@@ -210,7 +218,6 @@ def analyze_game(pgn):
         move_number = i // 2 + 1
         color = "White" if pos["turn"] == chess.WHITE else "Black"
 
-        # White score after this move is the next position's white_score
         after_white_score = (
             positions[i + 1]["white_score"]
             if i + 1 < len(positions)
@@ -218,8 +225,6 @@ def analyze_game(pgn):
         )
         played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
         cp_loss = max(pos["best_score"] - played_score, 0)
-
-        # Board FEN after move is next position's FEN (or final board FEN)
         after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
 
         analysis.append({
@@ -239,15 +244,6 @@ def analyze_game(pgn):
 
     return analysis
 
-from pydantic import BaseModel
-
-
-class CoachReport(BaseModel):
-    summary: str
-    strengths: list[str]
-    weaknesses: list[str]
-    training_recommendations: list[str]
-    move_explanations: list[str]
 
 def generate_coach_report(analysis, stats, accuracy):
     compact_moves = [
@@ -327,30 +323,19 @@ def analyze():
         accuracy=0,
         coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
     )
-fetch("/api/analyze", { method: "POST" })
-.then(async res => {
-    const text = await res.text();
-    let data;
-    try {
-            data = JSON.parse(text);
-        } catch {
-        throw new Error(`Server returned HTML (${res.status}) instead of JSON. Check Render logs.`);
-        }
-    if (!res.ok) {
-        throw new Error(data.error || `Server error (${res.status})`);
-        }
-    return data;
-    })
-    .then(data => {
-        populateAnalysisUI(data);
-        if (loader) loader.classList.add("hidden");
-    })
-    .catch(err => {
-        if (statusText) {
-            statusText.textContent = err.message;
-            statusText.style.color = "#ff7b7b";
-        }
-        console.error("Analysis fetch failed:", err);
-    });
-if __name__ == "__main__":
-    app.run(debug=True)
+
+
+@app.route("/api/analyze", methods=["POST"])
+def api_analyze():
+    try:
+        payload = request.get_json(silent=True) or {}
+        uuid = payload.get("uuid") or session.get("pending_uuid")
+        pgn_path = f"analysis_cache/{uuid}.pgn" if uuid else ""
+
+        if not uuid or not os.path.exists(pgn_path):
+            return jsonify({"error": "No game selected. Please go back and pick a game."}), 400
+
+        with open(pgn_path) as f:
+            pgn = f.read()
+
+        filename = f"analysis_cache
