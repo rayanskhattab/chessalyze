@@ -19,6 +19,7 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 stockfish_path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
 engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
+engine.configure({"Hash": 16, "Threads": 1})
 
 os.makedirs("analysis_cache", exist_ok=True)
 
