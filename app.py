@@ -297,54 +297,60 @@ Return JSON:
         "training_recommendations": [],
         "move_explanations": []
     }
+
+
 @app.route("/analyze", methods=["POST", "GET"])
-def generate_coach_report(analysis, stats, accuracy):
-    compact_moves = [
-        f"{i + 1}.{m['move']}({m['classification']},best:{m['best_move']},eval:{m['evaluation']:+.1f})"
-        for i, m in enumerate(analysis)
-    ]
+def analyze():
+    if request.method == "POST":
+        uuid = request.form.get("uuid", "").strip()
+        pgn = request.form.get("pgn", "")
+        if not uuid or not pgn:
+            return redirect("/games")
 
-    prompt = f"""
-You are a sharp chess coach. Accuracy: {accuracy}%. Stats: {stats}.
-Moves ({len(analysis)} total): {" ".join(compact_moves)}
+        os.makedirs("analysis_cache", exist_ok=True)
+        with open(f"analysis_cache/{uuid}.pgn", "w") as f:
+            f.write(pgn)
 
-Return JSON:
-- summary: 2-sentence game overview.
-- strengths: 3 short bullet points.
-- weaknesses: 3 short bullet points.
-- training_recommendations: 3 short drills.
-- move_explanations: EXACTLY {len(analysis)} ultra-concise coaching notes (max 12 words each) in exact order.
-"""
+        session["pending_uuid"] = uuid
+        return redirect("/analyze")
 
-    fallback_models = [
-        "gemini-2.5-flash-lite",
-        "gemini-3.5-flash-lite",
-        "gemini-2.5-flash",
-    ]
+    uuid = session.get("pending_uuid")
+    if not uuid or not os.path.exists(f"analysis_cache/{uuid}.pgn"):
+        return redirect("/games")
 
-    for model_name in fallback_models:
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": CoachReport,
-                },
-            )
-            data = json.loads(response.text)
-            data["ai_available"] = True
-            return data
-        except Exception as e:
-            print(f"GEMINI ERROR ({model_name}):", repr(e))
-
-    return {
-        "ai_available": False,
-        "summary": "The AI coach is temporarily busy. Stockfish analysis is loaded below.",
-        "strengths": [],
-        "weaknesses": [],
-        "training_recommendations": [],
-        "move_explanations": []
-    }    
+    return render_template(
+        "analysis.html",
+        uuid=uuid,
+        loading=True,
+        analysis=[],
+        stats={"Best": 0, "Excellent": 0, "Good": 0, "Inaccuracy": 0, "Mistake": 0, "Blunder": 0},
+        accuracy=0,
+        coach={"summary": "", "strengths": [], "weaknesses": [], "training_recommendations": []}
+    )
+fetch("/api/analyze", { method: "POST" })
+    .then(async res => {
+        const text = await res.text();
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch {
+            throw new Error(`Server returned HTML (${res.status}) instead of JSON. Check Render logs.`);
+        }
+        if (!res.ok) {
+            throw new Error(data.error || `Server error (${res.status})`);
+        }
+        return data;
+    })
+    .then(data => {
+        populateAnalysisUI(data);
+        if (loader) loader.classList.add("hidden");
+    })
+    .catch(err => {
+        if (statusText) {
+            statusText.textContent = err.message;
+            statusText.style.color = "#ff7b7b";
+        }
+        console.error("Analysis fetch failed:", err);
+    });
 if __name__ == "__main__":
     app.run(debug=True)
