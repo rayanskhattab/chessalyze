@@ -190,6 +190,63 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
+        let analysisData = {{ analysis | tojson }};
+
+function populateAnalysisUI(data) {
+    analysisData = data.analysis || [];
+
+    // Update accuracy & classification counts if those elements exist
+    const accuracyEl = document.getElementById("accuracy-value");
+    if (accuracyEl) accuracyEl.textContent = `${data.accuracy}%`;
+
+    const statKeys = ["Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder"];
+    statKeys.forEach(key => {
+        const el = document.getElementById(`stat-${key.toLowerCase()}`);
+        if (el && data.stats) el.textContent = data.stats[key] ?? 0;
+    });
+
+    // Update Coach Report summary & lists
+    if (data.coach) {
+        const summaryEl = document.getElementById("coach-summary");
+        if (summaryEl) summaryEl.textContent = data.coach.summary || "";
+
+        const fillList = (id, items) => {
+            const ul = document.getElementById(id);
+            if (!ul || !Array.isArray(items)) return;
+            ul.innerHTML = items.map(item => `<li>${item}</li>`).join("");
+        };
+        fillList("coach-strengths", data.coach.strengths);
+        fillList("coach-weaknesses", data.coach.weaknesses);
+        fillList("coach-recommendations", data.coach.training_recommendations);
+    }
+
+    // Re-render move list, evaluation chart, and show starting position
+    if (typeof renderMoveList === "function") renderMoveList(analysisData);
+    if (typeof renderEvalChart === "function") renderEvalChart(analysisData);
+    if (typeof showMove === "function") showMove(-1);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const loader = document.getElementById("analysis-loading-screen");
+
+    fetch("/api/analyze", { method: "POST" })
+        .then(res => {
+            if (!res.ok) throw new Error("Analysis request failed");
+            return res.json();
+        })
+        .then(data => {
+            populateAnalysisUI(data);
+            if (loader) loader.classList.add("hidden");
+        })
+        .catch(err => {
+            const statusText = document.getElementById("loading-status-text");
+            if (statusText) {
+                statusText.textContent = "Analysis timed out or hit an error. Please go back and try again.";
+                statusText.style.color = "#ff7b7b";
+            }
+            console.error(err);
+        });
+});
         var board = Chessboard('board', {
             position: 'start',
             pieceTheme: '/static/img/chesspieces/wikipedia/{piece}.png'
