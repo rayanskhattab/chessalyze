@@ -223,49 +223,55 @@ def analyze_game(pgn):
     return analysis
 
 
+from pydantic import BaseModel
+
+class CoachReport(BaseModel):
+    summary: str
+    strengths: list[str]
+    weaknesses: list[str]
+    training_recommendations: list[str]
+
+
 def generate_coach_report(analysis, stats, accuracy):
     critical_moves = [
-        move for move in analysis
-        if move["classification"] in ("Blunder", "Mistake", "Inaccuracy")
-    ]
+        {
+            "move_number": m["move_number"],
+            "color": m["color"],
+            "played": m["move"],
+            "best": m["best_move"],
+            "cp_loss": m["cp_loss"],
+            "classification": m["classification"]
+        }
+        for m in analysis
+        if m["classification"] in ("Blunder", "Mistake", "Inaccuracy")
+    ][:12]
+
     prompt = f"""
-You are a professional chess coach.
+You are a professional chess coach reviewing a game.
+Game Accuracy: {accuracy}%
+Move Stats: {stats}
+Key Mistakes: {critical_moves}
 
-Game Accuracy:
-{accuracy}
-
-Statistics:
-{stats}
-
-Critical Moves:
-{critical_moves}
-
-Give:
-- A short summary
-- Three strengths
-- Three weaknesses
-- Three training recommendations
+Provide a concise summary, 3 specific strengths, 3 weaknesses, and 3 actionable training recommendations.
 """
     try:
         response = client.models.generate_content(
             model="gemini-2.5-flash",
             contents=prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_schema": CoachReport,
+            },
         )
-        return {
-            "summary": response.text,
-            "strengths": [],
-            "weaknesses": [],
-            "training_recommendations": []
-        }
+        return json.loads(response.text)
     except Exception as e:
-        print(e)
+        print("GEMINI ERROR:", repr(e))
         return {
-            "summary": "The AI coach is temporarily unavailable. Please try again in a few minutes.",
+            "summary": f"AI coach error: {type(e).__name__}. Check Render logs for details.",
             "strengths": [],
             "weaknesses": [],
             "training_recommendations": []
         }
-
 
 @app.route("/analyze", methods=["POST", "GET"])
 def analyze():
