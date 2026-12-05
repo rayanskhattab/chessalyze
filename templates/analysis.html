@@ -190,6 +190,31 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
+
+    document.addEventListener("DOMContentLoaded", () => {
+    const loader = document.getElementById("analysis-loading-screen");
+    const statusText = document.getElementById("loading-status-text");
+
+    fetch("/api/analyze", { method: "POST" })
+        .then(async res => {
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || `Server error (${res.status})`);
+            }
+            return data;
+        })
+        .then(data => {
+            populateAnalysisUI(data);
+            if (loader) loader.classList.add("hidden");
+        })
+        .catch(err => {
+            if (statusText) {
+                statusText.textContent = err.message;
+                statusText.style.color = "#ff7b7b";
+            }
+            console.error("Analysis fetch failed:", err);
+        });
+});
         let analysisData = {{ analysis | tojson }};
 
 function populateAnalysisUI(data) {
