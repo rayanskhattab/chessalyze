@@ -334,56 +334,44 @@ def analyze():
 
 @app.route("/api/analyze", methods=["POST"])
 def api_analyze():
-    uuid = session.get("pending_uuid")
-    pgn_path = f"analysis_cache/{uuid}.pgn" if uuid else ""
+    try:
+        uuid = session.get("pending_uuid")
+        pgn_path = f"analysis_cache/{uuid}.pgn" if uuid else ""
 
-    if not uuid or not os.path.exists(pgn_path):
-        return jsonify({"error": "No game selected. Please pick a game again."}), 400
+        if not uuid or not os.path.exists(pgn_path):
+            return jsonify({"error": "No game selected. Please go back and pick a game."}), 400
 
-    with open(pgn_path) as f:
-        pgn = f.read()
+        with open(pgn_path) as f:
+            pgn = f.read()
 
-    filename = f"analysis_cache/{uuid}.json"
-    coach_filename = f"analysis_cache/{uuid}_coach.json"
+        filename = f"analysis_cache/{uuid}.json"
+        coach_filename = f"analysis_cache/{uuid}_coach.json"
 
-    if os.path.exists(filename):
-        with open(filename) as f:
-            analysis = json.load(f)
-    else:
-        analysis = analyze_game(pgn)
-        with open(filename, "w") as f:
-            json.dump(analysis, f)
+        if os.path.exists(filename):
+            with open(filename) as f:
+                analysis = json.load(f)
+        else:
+            analysis = analyze_game(pgn)
+            with open(filename, "w") as f:
+                json.dump(analysis, f)
 
-    stats = {
-        "Best": 0,
-        "Excellent": 0,
-        "Good": 0,
-        "Inaccuracy": 0,
-        "Mistake": 0,
-        "Blunder": 0,
-    }
+        stats = {
+            "Best": 0,
+            "Excellent": 0,
+            "Good": 0,
+            "Inaccuracy": 0,
+            "Mistake": 0,
+            "Blunder": 0,
+        }
 
-    white_moves = [move for move in analysis if move["color"] == "White"]
-    total_cp_loss = sum(move["cp_loss"] for move in white_moves)
-    average_cp_loss = total_cp_loss / len(white_moves) if len(white_moves) > 0 else 0
-    accuracy = max(0, round(100 - average_cp_loss / 2, 1))
+        white_moves = [move for move in analysis if move["color"] == "White"]
+        total_cp_loss = sum(move["cp_loss"] for move in white_moves)
+        average_cp_loss = total_cp_loss / len(white_moves) if len(white_moves) > 0 else 0
+        accuracy = max(0, round(100 - average_cp_loss / 2, 1))
 
-    for move in white_moves:
-        stats[move["classification"]] += 1
+        for move in white_moves:
+            stats[move["classification"]] += 1
 
-    if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
-        with open(coach_filename) as f:
-            coach = json.load(f)
-    else:
-        coach = generate_coach_report(analysis, stats, accuracy)
-        explanations = coach.get("move_explanations", [])
-
-        for i, move in enumerate(analysis):
-            move["explanation"] = (
-                explanations[i]
-                if i < len(explanations) and explanations[i]
-                else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
-            )
         if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
             with open(coach_filename) as f:
                 coach = json.load(f)
@@ -391,30 +379,28 @@ def api_analyze():
             coach = generate_coach_report(analysis, stats, accuracy)
             explanations = coach.get("move_explanations", [])
 
-        for i, move in enumerate(analysis):
-            move["explanation"] = (
-                explanations[i]
-                if i < len(explanations) and explanations[i]
-                else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
-            )
+            for i, move in enumerate(analysis):
+                move["explanation"] = (
+                    explanations[i]
+                    if i < len(explanations) and explanations[i]
+                    else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
+                )
 
-        if coach.get("ai_available"):
-            with open(filename, "w") as f:
-                json.dump(analysis, f)
-            with open(coach_filename, "w") as f:
-                json.dump(coach, f)
+            if coach.get("ai_available"):
+                with open(filename, "w") as f:
+                    json.dump(analysis, f)
+                with open(coach_filename, "w") as f:
+                    json.dump(coach, f)
 
-        with open(filename, "w") as f:
-            json.dump(analysis, f)
-        with open(coach_filename, "w") as f:
-            json.dump(coach, f)
-
-    return jsonify({
-        "analysis": analysis,
-        "stats": stats,
-        "accuracy": accuracy,
-        "coach": coach
-    })
+        return jsonify({
+            "analysis": analysis,
+            "stats": stats,
+            "accuracy": accuracy,
+            "coach": coach
+        })
+    except Exception as e:
+        print("API ANALYZE ERROR:", repr(e))
+        return jsonify({"error": f"Server error: {type(e).__name__} - {str(e)}"}), 500
     
 if __name__ == "__main__":
     app.run(debug=True)
