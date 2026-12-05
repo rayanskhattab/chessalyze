@@ -181,10 +181,14 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
-        var board = Chessboard('board', {
-            position: 'start',
-            pieceTheme: '/static/img/chesspieces/wikipedia/{piece}.png'
-        });
+       const gameConfig = JSON.parse(document.getElementById("game-config").textContent || '{"playerColor":"white"}');
+const playerColor = gameConfig.playerColor || "white";
+
+var board = Chessboard('board', {
+    position: 'start',
+    orientation: playerColor,
+    pieceTheme: '/static/img/chesspieces/wikipedia/{piece}.png'
+});
 
         window.addEventListener('resize', () => board.resize());
 
@@ -355,43 +359,47 @@
             }
         });
 
-        function updateEvalBar(evalScore) {
-            const whiteBar = document.getElementById("evalBarWhite");
-            const blackBar = document.getElementById("evalBarBlack");
-            const topLabel = document.getElementById("evalScoreTop");
-            const bottomLabel = document.getElementById("evalScoreBottom");
-            const statusText = document.getElementById("evalStatusText");
-            const dot = document.getElementById("evalDot");
+       function updateEvalBar(evalScore) {
+    const whiteBar = document.getElementById("evalBarWhite");
+    const blackBar = document.getElementById("evalBarBlack");
+    const topLabel = document.getElementById("evalScoreTop");
+    const bottomLabel = document.getElementById("evalScoreBottom");
+    const statusText = document.getElementById("evalStatusText");
+    const dot = document.getElementById("evalDot");
 
-            if (!whiteBar || !blackBar) return;
+    if (!whiteBar || !blackBar) return;
 
-            const clamped = Math.max(-10, Math.min(10, evalScore));
-            const whitePercent = 50 + (clamped / 10) * 45;
-            const blackPercent = 100 - whitePercent;
+    const clamped = Math.max(-10, Math.min(10, evalScore));
+    const whitePercent = 50 + (clamped / 10) * 45;
+    const blackPercent = 100 - whitePercent;
 
-            whiteBar.style.height = whitePercent + "%";
-            blackBar.style.height = blackPercent + "%";
+    const evalContainer = document.querySelector(".eval-bar-container");
+    if (evalContainer) {
+        evalContainer.style.flexDirection = playerColor === "black" ? "column-reverse" : "column";
+    }
 
-            const formatted = Math.abs(evalScore).toFixed(1);
-            dot.className = "eval-indicator";
+    whiteBar.style.height = whitePercent + "%";
+    blackBar.style.height = blackPercent + "%";
 
-            if (evalScore > 0.25) {
-                bottomLabel.textContent = "+" + formatted;
-                topLabel.textContent = "";
-                statusText.textContent = `White is winning (+${formatted})`;
-                dot.classList.add("white-winning");
-            } else if (evalScore < -0.25) {
-                topLabel.textContent = "-" + formatted;
-                bottomLabel.textContent = "";
-                statusText.textContent = `Black is winning (-${formatted})`;
-                dot.classList.add("black-winning");
-            } else {
-                bottomLabel.textContent = "0.0";
-                topLabel.textContent = "";
-                statusText.textContent = "Equal position (0.0)";
-            }
-        }
+    const formatted = Math.abs(evalScore).toFixed(1);
+    dot.className = "eval-indicator";
 
+    if (evalScore > 0.25) {
+        bottomLabel.textContent = playerColor === "white" ? "+" + formatted : "";
+        topLabel.textContent = playerColor === "black" ? "+" + formatted : "";
+        statusText.textContent = `White is winning (+${formatted})`;
+        dot.classList.add("white-winning");
+    } else if (evalScore < -0.25) {
+        topLabel.textContent = playerColor === "white" ? "-" + formatted : "";
+        bottomLabel.textContent = playerColor === "black" ? "-" + formatted : "";
+        statusText.textContent = `Black is winning (-${formatted})`;
+        dot.classList.add("black-winning");
+    } else {
+        bottomLabel.textContent = "0.0";
+        topLabel.textContent = "";
+        statusText.textContent = "Equal position (0.0)";
+    }
+}
         function clearBoardHighlights() {
             const classesToRemove = [
                 "highlight-from",
