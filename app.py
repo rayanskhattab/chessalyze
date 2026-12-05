@@ -1,7 +1,7 @@
 import json
 import os
 from io import StringIO
-
+import math
 import chess
 import chess.engine
 import chess.pgn
@@ -245,9 +245,75 @@ def analyze_game(pgn):
         })
 
     return analysis
+def cp_to_win_percent(cp):
+    clamped = max(-1000, min(1000, cp))
+    return 50.0 + 50.0 * (2.0 / (1.0 + math.exp(-0.00368208 * clamped)) - 1.0)
 
 
-def generate_coach_report(analysis, stats, accuracy):
+def move_win_accuracy(win_before, win_after):
+    win_loss = max(0.0, win_before - win_after)
+    if win_loss == 0:
+        return 100.0
+    raw = 103.1668 * math.exp(-0.04354 * win_loss) - 3.1669
+    return max(0.0, min(100.0, raw))
+
+
+def compute_player_accuracy(player_moves):
+    if not player_moves:
+        return 0.0
+
+    move_scores = []
+    for m in player_moves:
+        win_before = cp_to_win_percent(m["best_score"])
+        win_after = cp_to_win_percent(m["played_score"])
+        move_scores.append(move_win_accuracy(win_before, win_after))
+
+    # Blend arithmetic mean and harmonic mean (matches CAPS2 / Lichess game aggregation)
+    arithmetic_mean = sum(move_scores) / len(move_scores)
+    harmonic_mean = len(move_scores) / sum(1.0 / max(s, 1.0) for s in move_scores)
+    blended = (arithmetic_mean + harmonic_mean) / 2.0
+    return round(max(0.0, min(100.0, blended)), 1)
+
+
+def extract_pgn_context(pgn, username):
+    game = chess.pgn.read_game(StringIO(pgn))
+    headers = game.headers if game else {}
+
+    white_name = headers.get("White", "White")
+    black_name = headers.get("Black", "Black")
+    result = headers.get("Result", "*")
+    termination = headers.get("Termination", "")
+
+    if username and black_name.lower() == username.lower():
+        player_color = "Black"
+        opponent_name = white_name
+    else:
+        player_color = "White"
+        opponent_name = black_name
+
+    if result == "1-0":
+        winner_text = f"White ({white_name}) won"
+    elif result == "0-1":
+        winner_text = f"Black ({black_name}) won"
+    elif result == "1/2-1/2":
+        winner_text = "Game ended in a draw"
+    else:
+        winner_text = "Result unknown"
+
+    if termination:
+        winner_text += f" ({termination})"
+
+    return {
+        "player_color": player_color,
+        "player_name": username or (white_name if player_color == "White" else black_name),
+        "opponent_name": opponent_name,
+        "white_name": white_name,
+        "black_name": black_name,
+        "result": result,
+        "winner_text": winner_text,
+    }
+
+def generate_coach_report(analysis, stats, accuracy, game_meta):
     compact_moves = []
     for i, m in enumerate(analysis):
         entry = (
@@ -259,16 +325,22 @@ def generate_coach_report(analysis, stats, accuracy):
         compact_moves.append(entry)
 
     prompt = (
-        "You are a sharp chess coach. Accuracy: " + str(accuracy) + "%. "
-        "Stats: " + str(stats) + ".\n"
-        "Moves (" + str(len(analysis)) + " total): " + " ".join(compact_moves) + "\n\n"
-        "Return JSON:\n"
-        "- summary: 2-sentence game overview.\n"
-        "- strengths: 3 short bullet points.\n"
-        "- weaknesses: 3 short bullet points.\n"
-        "- training_recommendations: 3 short drills.\n"
-        "- move_explanations: EXACTLY " + str(len(analysis))
-        + " ultra-concise coaching notes (max 12 words each) in exact order."
+        "You are a sharp chess coach reviewing a game for "
+        + game_meta["player_name"] + " (playing as " + game_meta["player_color"] + ").\n"
+        + "Opponent: " + game_meta["opponent_name"] + ".\n"
+        + "Outcome: " + game_meta["winner_text"] + ".\n"
+        + game_meta["player_color"] + " Accuracy: " + str(accuracy) + "%. "
+        + game_meta["player_color"] + " Move Stats: " + str(stats) + ".\n"
+        + "Moves (" + str(len(analysis)) + " total): " + " ".join(compact_moves) + "\n\n"
+        + "Address the coaching report directly to " + game_meta["player_name"]
+        + " (" + game_meta["player_color"] + "), keeping the actual game outcome in mind.\n"
+        + "Return JSON:\n"
+        + "- summary: 2-sentence game overview mentioning who won and how " + game_meta["player_color"] + " played.\n"
+        + "- strengths: 3 short bullet points for " + game_meta["player_color"] + ".\n"
+        + "- weaknesses: 3 short bullet points for " + game_meta["player_color"] + ".\n"
+        + "- training_recommendations: 3 short drills.\n"
+        + "- move_explanations: EXACTLY " + str(len(analysis))
+        + " ultra-concise coaching notes (max 12 words each) in exact order for both sides' moves."
     )
 
     fallback_models = [
@@ -311,16 +383,18 @@ def analyze():
         if not uuid or not pgn:
             return redirect("/games")
 
+        username = session.get("chess_username", "")
+        game_meta = extract_pgn_context(pgn, username)
+        player_color = game_meta["player_color"]
+
         safe_uuid = "".join(c for c in uuid if c.isalnum() or c in ("-", "_"))
         filename = os.path.join(CACHE_DIR, safe_uuid + ".json")
-        coach_filename = os.path.join(CACHE_DIR, safe_uuid + "_coach.json")
+        coach_filename = os.path.join(CACHE_DIR, safe_uuid + "_" + player_color.lower() + "_coach.json")
 
         if os.path.exists(filename):
-            print("CACHE HIT (Stockfish):", filename)
             with open(filename) as f:
                 analysis = json.load(f)
         else:
-            print("CACHE MISS (Stockfish):", filename)
             analysis = analyze_game(pgn)
             with open(filename, "w") as f:
                 json.dump(analysis, f)
@@ -334,21 +408,18 @@ def analyze():
             "Blunder": 0,
         }
 
-        white_moves = [move for move in analysis if move["color"] == "White"]
-        total_cp_loss = sum(move["cp_loss"] for move in white_moves)
-        average_cp_loss = total_cp_loss / len(white_moves) if len(white_moves) > 0 else 0
-        accuracy = max(0, round(100 - average_cp_loss / 2, 1))
+        # Filter strictly to the player's own moves (White OR Black)
+        player_moves = [move for move in analysis if move["color"] == player_color]
+        accuracy = compute_player_accuracy(player_moves)
 
-        for move in white_moves:
+        for move in player_moves:
             stats[move["classification"]] += 1
 
         if os.path.exists(coach_filename) and analysis and "explanation" in analysis[0]:
-            print("CACHE HIT (Coach):", coach_filename)
             with open(coach_filename) as f:
                 coach = json.load(f)
         else:
-            print("CACHE MISS (Coach):", coach_filename)
-            coach = generate_coach_report(analysis, stats, accuracy)
+            coach = generate_coach_report(analysis, stats, accuracy, game_meta)
             explanations = coach.get("move_explanations", [])
 
             for i, move in enumerate(analysis):
@@ -371,7 +442,9 @@ def analyze():
             analysis=analysis,
             stats=stats,
             accuracy=accuracy,
-            coach=coach
+            coach=coach,
+            player_color=player_color.lower(),
+            game_meta=game_meta
         )
 
     return redirect("/games")
