@@ -93,7 +93,7 @@ def get_recent_games(username):
         if archiveresponse.status_code != 200:
             continue
         archivedata = archiveresponse.json()
-        monthlygames = archivedata.get("games", [])[::-1]  # Newest games first
+        monthlygames = archivedata.get("games", [])[::-1]
         allgames.extend(monthlygames)
         if len(allgames) >= 50:
             break
@@ -246,22 +246,28 @@ def analyze_game(pgn):
 
 
 def generate_coach_report(analysis, stats, accuracy):
-    compact_moves = [
-        f"{i + 1}.{m['move']}({m['classification']},best:{m['best_move']},eval:{m['evaluation']:+.1f})"
-        for i, m in enumerate(analysis)
-    ]
+    compact_moves = []
+    for i, m in enumerate(analysis):
+        entry = (
+            str(i + 1) + "." + m["move"]
+            + "(" + m["classification"]
+            + ",best:" + m["best_move"]
+            + ",eval:" + f"{m['evaluation']:+.1f}" + ")"
+        )
+        compact_moves.append(entry)
 
-    prompt = f"""
-You are a sharp chess coach. Accuracy: {accuracy}%. Stats: {stats}.
-Moves ({len(analysis)} total): {" ".join(compact_moves)}
-
-Return JSON:
-- summary: 2-sentence game overview.
-- strengths: 3 short bullet points.
-- weaknesses: 3 short bullet points.
-- training_recommendations: 3 short drills.
-- move_explanations: EXACTLY {len(analysis)} ultra-concise coaching notes (max 12 words each) in exact order.
-"""
+    prompt = (
+        "You are a sharp chess coach. Accuracy: " + str(accuracy) + "%. "
+        "Stats: " + str(stats) + ".\n"
+        "Moves (" + str(len(analysis)) + " total): " + " ".join(compact_moves) + "\n\n"
+        "Return JSON:\n"
+        "- summary: 2-sentence game overview.\n"
+        "- strengths: 3 short bullet points.\n"
+        "- weaknesses: 3 short bullet points.\n"
+        "- training_recommendations: 3 short drills.\n"
+        "- move_explanations: EXACTLY " + str(len(analysis))
+        + " ultra-concise coaching notes (max 12 words each) in exact order."
+    )
 
     fallback_models = [
         "gemini-2.5-flash-lite",
@@ -283,7 +289,7 @@ Return JSON:
             data["ai_available"] = True
             return data
         except Exception as e:
-            print(f"GEMINI ERROR ({model_name}):", repr(e))
+            print("GEMINI ERROR (" + model_name + "):", repr(e))
 
     return {
         "ai_available": False,
@@ -304,14 +310,14 @@ def analyze():
             return redirect("/games")
 
         os.makedirs("analysis_cache", exist_ok=True)
-        with open(f"analysis_cache/{uuid}.pgn", "w") as f:
+        with open("analysis_cache/" + uuid + ".pgn", "w") as f:
             f.write(pgn)
 
         session["pending_uuid"] = uuid
         return redirect("/analyze")
 
     uuid = session.get("pending_uuid")
-    if not uuid or not os.path.exists(f"analysis_cache/{uuid}.pgn"):
+    if not uuid or not os.path.exists("analysis_cache/" + uuid + ".pgn"):
         return redirect("/games")
 
     return render_template(
@@ -330,7 +336,7 @@ def api_analyze():
     try:
         payload = request.get_json(silent=True) or {}
         uuid = payload.get("uuid") or session.get("pending_uuid")
-        pgn_path = f"analysis_cache/{uuid}.pgn" if uuid else ""
+        pgn_path = "analysis_cache/" + uuid + ".pgn" if uuid else ""
 
         if not uuid or not os.path.exists(pgn_path):
             return jsonify({"error": "No game selected. Please go back and pick a game."}), 400
@@ -338,4 +344,66 @@ def api_analyze():
         with open(pgn_path) as f:
             pgn = f.read()
 
-        filename = f"analysis_cache
+        filename = "analysis_cache/" + uuid + ".json"
+        coach_filename = "analysis_cache/" + uuid + "_coach.json"
+
+        if os.path.exists(filename):
+            with open(filename) as f:
+                analysis = json.load(f)
+        else:
+            analysis = analyze_game(pgn)
+            with open(filename, "w") as f:
+                json.dump(analysis, f)
+
+        stats = {
+            "Best": 0,
+            "Excellent": 0,
+            "Good": 0,
+            "Inaccuracy": 0,
+            "Mistake": 0,
+            "Blunder": 0,
+        }
+
+        white_moves = [move for move in analysis if move["color"] == "White"]
+        total_cp_loss = sum(move["cp_loss"] for move in white_moves)
+        average_cp_loss = total_cp_loss / len(white_moves) if len(white_moves) > 0 else 0
+        accuracy = max(0, round(100 - average_cp_loss / 2, 1))
+
+        for move in white_moves:
+            stats[move["classification"]] += 1
+
+        if analysis and "explanation" in analysis[0] and os.path.exists(coach_filename):
+            with open(coach_filename) as f:
+                coach = json.load(f)
+        else:
+            coach = generate_coach_report(analysis, stats, accuracy)
+            explanations = coach.get("move_explanations", [])
+
+            for i, move in enumerate(analysis):
+                if i < len(explanations) and explanations[i]:
+                    move["explanation"] = explanations[i]
+                else:
+                    move["explanation"] = (
+                        move["classification"] + " move (" + move["move"]
+                        + "). Engine preferred " + move["best_move"] + "."
+                    )
+
+            if coach.get("ai_available"):
+                with open(filename, "w") as f:
+                    json.dump(analysis, f)
+                with open(coach_filename, "w") as f:
+                    json.dump(coach, f)
+
+        return jsonify({
+            "analysis": analysis,
+            "stats": stats,
+            "accuracy": accuracy,
+            "coach": coach
+        })
+    except Exception as e:
+        print("API ANALYZE ERROR:", repr(e))
+        return jsonify({"error": "Server error: " + type(e).__name__ + " - " + str(e)}), 500
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
