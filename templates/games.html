@@ -92,11 +92,11 @@
                         <p class="opponent-rating">Rating: {{ game.opponent_rating }}</p>
                     </div>
 
-                    <form method="POST" action="/analyze" class="analyze-form">
-                        <input type="hidden" name="uuid" value="{{ game.uuid }}">
-                        <input type="hidden" name="pgn" value="{{ game.pgn }}">
-                        <button type="submit" class="analyze-btn">Analyze Game</button>
-                    </form>
+                   <form action="/analyze" method="POST">
+    <input type="hidden" name="uuid" value="{{ game.uuid or loop.index }}">
+    <input type="hidden" name="pgn" value="{{ game.pgn }}">
+    <button type="submit">Analyze</button>
+</form>
                 </div>
                 {% endfor %}
             </div>
