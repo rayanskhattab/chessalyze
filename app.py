@@ -382,5 +382,7 @@ def api_analyze():
         "stats": stats,
         "accuracy": accuracy,
         "coach": coach
-    })if __name__ == "__main__":
+    })
+    
+    if __name__ == "__main__":
     app.run(debug=True)
