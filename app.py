@@ -182,47 +182,62 @@ def switch_player():
 def analyze_game(pgn):
     game = chess.pgn.read_game(StringIO(pgn))
     board = game.board()
-    analysis = []
+    moves = list(game.mainline_moves())
+    positions = []
 
-    for i, move in enumerate(game.mainline_moves()):
-        move_number = i // 2 + 1
-        info = engine.analyse(board, chess.engine.Limit(time=0.03))
-
+    # Evaluate each position once
+    for move in moves:
+        info = engine.analyse(board, chess.engine.Limit(time=0.02))
         best_move = info["pv"][0]
-        best_san_move = board.san(best_move)
-        san_move = board.san(move)
-
-        played_board = board.copy()
-        played_board.push(move)
-        played_info = engine.analyse(played_board, chess.engine.Limit(time=0.03))
-
-        best_score = info["score"].pov(board.turn).score(mate_score=1000)
-        played_score = played_info["score"].pov(board.turn).score(mate_score=1000)
-        white_eval = played_info["score"].white().score(mate_score=1000)
-
-        cp_loss = max(best_score - played_score, 0)
-        classification = classify_move(cp_loss)
-        color = "White" if board.turn == chess.WHITE else "Black"
-        from_square = chess.square_name(move.from_square)
-        to_square = chess.square_name(move.to_square)
-
+        positions.append({
+            "fen": board.fen(),
+            "turn": board.turn,
+            "san": board.san(move),
+            "best_san": board.san(best_move),
+            "best_score": info["score"].pov(board.turn).score(mate_score=1000),
+            "white_score": info["score"].white().score(mate_score=1000),
+            "from": chess.square_name(move.from_square),
+            "to": chess.square_name(move.to_square),
+        })
         board.push(move)
+
+    # Evaluate final position once
+    final_info = engine.analyse(board, chess.engine.Limit(time=0.02))
+    final_white_score = final_info["score"].white().score(mate_score=1000)
+
+    analysis = []
+    for i, pos in enumerate(positions):
+        move_number = i // 2 + 1
+        color = "White" if pos["turn"] == chess.WHITE else "Black"
+
+        # White score after this move is the next position's white_score
+        after_white_score = (
+            positions[i + 1]["white_score"]
+            if i + 1 < len(positions)
+            else final_white_score
+        )
+        played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
+        cp_loss = max(pos["best_score"] - played_score, 0)
+
+        # Board FEN after move is next position's FEN (or final board FEN)
+        after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
+
         analysis.append({
             "move_number": move_number,
             "color": color,
-            "move": san_move,
-            "best_move": best_san_move,
-            "best_score": best_score,
+            "move": pos["san"],
+            "best_move": pos["best_san"],
+            "best_score": pos["best_score"],
             "played_score": played_score,
             "cp_loss": cp_loss,
-            "classification": classification,
-            "fen": board.fen(),
-            "evaluation": white_eval / 100,
-            "from": from_square,
-            "to": to_square
+            "classification": classify_move(cp_loss),
+            "fen": after_fen,
+            "evaluation": after_white_score / 100,
+            "from": pos["from"],
+            "to": pos["to"],
         })
-    return analysis
 
+    return analysis
 
 from pydantic import BaseModel
 
