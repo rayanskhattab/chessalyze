@@ -12,13 +12,11 @@
 </head>
 <body>
 
-    <!-- Left Sidebar Navigation -->
     <nav>
         <a href="/">Home</a>
         <a href="/games" class="active">Analysis</a>
     </nav>
 
-    <!-- Main App Wrapper (Clears the 250px Sidebar) -->
     <div class="page-wrapper">
         <header class="top-header">
             <div class="brand">
@@ -28,4 +26,443 @@
         </header>
 
         <div class="analysis-container">
-            <!-- Fixed Left Board Panel
+            <div class="left-panel">
+                <div class="board-wrapper">
+                    <div class="eval-bar-container" title="Position Evaluation">
+                        <div class="eval-bar-black" id="evalBarBlack"></div>
+                        <div class="eval-bar-white" id="evalBarWhite"></div>
+                        <span class="eval-score-top" id="evalScoreTop">0.0</span>
+                        <span class="eval-score-bottom" id="evalScoreBottom">0.0</span>
+                    </div>
+
+                    <div id="board"></div>
+                </div>
+
+                <div class="eval-status-bar">
+                    <span class="eval-indicator" id="evalDot"></span>
+                    <span id="evalStatusText">Equal Position (0.0)</span>
+                </div>
+
+                <div class="board-controls">
+                    <button id="prevBtn">◀ Previous</button>
+                    <button id="nextBtn">Next ▶</button>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <div class="move-coach-box" id="move-coach-box">
+                    <div class="coach-icon-badge" aria-hidden="true">
+                        <svg class="cyan-magnifier" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="10.5" cy="10.5" r="6.5"></circle>
+                            <line x1="15.5" y1="15.5" x2="21" y2="21"></line>
+                            <path d="M10.5 7.5v6M7.5 10.5h6" stroke-width="1.8"></path>
+                        </svg>
+                    </div>
+                    <div class="coach-message-content">
+                        <div class="coach-message-header">
+                            <span class="coach-label">AI Coach</span>
+                            <span class="coach-move-badge" id="coach-move-badge">Starting Position</span>
+                        </div>
+                        <p class="coach-explanation-text" id="coach-explanation-text">
+                            Select any move or use the arrow keys to inspect the AI coach's breakdown of each position.
+                        </p>
+                    </div>
+                </div>
+
+                <h2>Summary</h2>
+
+                <div class="accuracy-card">
+                    <h3>Accuracy</h3>
+                    <div class="accuracy-value">{{ accuracy }}%</div>
+                </div>
+
+                <div class="coach-card">
+                    <h2>AI Coach</h2>
+                    <p>{{ coach.summary }}</p>
+
+                    <h3>Strengths</h3>
+                    <ul>
+                        {% for strength in coach.strengths %}
+                            <li>{{ strength }}</li>
+                        {% endfor %}
+                    </ul>
+
+                    <h3>Needs Improvement</h3>
+                    <ul>
+                        {% for weakness in coach.weaknesses %}
+                            <li>{{ weakness }}</li>
+                        {% endfor %}
+                    </ul>
+
+                    <h3>Recommended Training</h3>
+                    <ul>
+                        {% for recommendation in coach.training_recommendations %}
+                            <li>{{ recommendation }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <div class="summary-grid">
+                    <div class="summary-card best">
+                        <h3>Best</h3>
+                        <p>{{ stats.Best }}</p>
+                    </div>
+
+                    <div class="summary-card excellent">
+                        <h3>Excellent</h3>
+                        <p>{{ stats.Excellent }}</p>
+                    </div>
+
+                    <div class="summary-card good">
+                        <h3>Good</h3>
+                        <p>{{ stats.Good }}</p>
+                    </div>
+
+                    <div class="summary-card inaccuracy">
+                        <h3>Inaccuracy</h3>
+                        <p>{{ stats.Inaccuracy }}</p>
+                    </div>
+
+                    <div class="summary-card mistake">
+                        <h3>Mistake</h3>
+                        <p>{{ stats.Mistake }}</p>
+                    </div>
+
+                    <div class="summary-card blunder">
+                        <h3>Blunder</h3>
+                        <p>{{ stats.Blunder }}</p>
+                    </div>
+                </div>
+
+                <div class="graph-container">
+                    <canvas id="evalGraph"></canvas>
+                </div>
+
+                <div class="move-table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Color</th>
+                                <th>Played</th>
+                                <th>Best</th>
+                                <th>CP Loss</th>
+                                <th>Classification</th>
+                                <th>Coach</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for move in analysis %}
+                            <tr data-fen="{{ move.fen }}">
+                                <td>{{ move.move_number }}</td>
+                                <td>{{ move.color }}</td>
+                                <td>{{ move.move }}</td>
+                                <td>{{ move.best_move }}</td>
+                                <td>{{ move.cp_loss }}</td>
+                                <td class="{{ move.classification|lower }}">
+                                    {{ move.classification }}
+                                </td>
+                                <td title="{{ move.explanation }}">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64dee9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;">
+                                        <circle cx="10.5" cy="10.5" r="6.5"></circle>
+                                        <line x1="15.5" y1="15.5" x2="21" y2="21"></line>
+                                    </svg>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
+
+    <script>
+        var board = Chessboard('board', {
+            position: 'start',
+            pieceTheme: '/static/img/chesspieces/wikipedia/{piece}.png'
+        });
+
+        window.addEventListener('resize', () => board.resize());
+
+        const coachBadgeEl = document.getElementById("coach-move-badge");
+        const coachTextEl = document.getElementById("coach-explanation-text");
+        const coachBoxEl = document.getElementById("move-coach-box");
+
+        function updateCoachCallout(move) {
+            if (!coachTextEl || !coachBadgeEl || !coachBoxEl) return;
+
+            coachBoxEl.classList.remove("coach-pop");
+            void coachBoxEl.offsetWidth;
+            coachBoxEl.classList.add("coach-pop");
+
+            if (!move) {
+                coachBadgeEl.textContent = "Starting Position";
+                coachBadgeEl.className = "coach-move-badge";
+                coachTextEl.textContent = "Select any move or use the arrow keys to inspect the AI coach's breakdown of each position.";
+                return;
+            }
+
+            const prefix = move.color === "Black" ? `${move.move_number}... ` : `${move.move_number}. `;
+            coachBadgeEl.textContent = `${prefix}${move.move} · ${move.classification}`;
+            coachBadgeEl.className = `coach-move-badge badge-${move.classification.toLowerCase()}`;
+            coachTextEl.textContent = move.explanation || `${move.classification} move. Best was ${move.best_move}.`;
+        }
+
+        const rows = document.querySelectorAll("tr[data-fen]");
+
+        rows.forEach(function(row) {
+            row.addEventListener("click", function() {
+                showMove(Array.from(rows).indexOf(row));
+            });
+        });
+
+        const analysis = JSON.parse('{{ analysis|tojson|safe }}');
+        let currentMove = -1;
+
+        const evaluations = analysis.map(move => move.evaluation);
+
+        const classificationColors = {
+            best: "#16a34a",
+            excellent: "#22c55e",
+            good: "#84cc16",
+            inaccuracy: "#f59e0b",
+            mistake: "#f97316",
+            blunder: "#ef4444"
+        };
+
+        const pointColors = analysis.map(move => {
+            const key = (move.classification || "").toLowerCase();
+            return classificationColors[key] || "#64dee9";
+        });
+
+        const splitBackgroundPlugin = {
+            id: "splitBackground",
+            beforeDraw(chart) {
+                const { ctx, chartArea, scales: { y } } = chart;
+                if (!chartArea) return;
+
+                const zeroY = y.getPixelForValue(0);
+                const clampedZeroY = Math.max(chartArea.top, Math.min(chartArea.bottom, zeroY));
+
+                ctx.save();
+
+                ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+                ctx.fillRect(
+                    chartArea.left,
+                    chartArea.top,
+                    chartArea.width,
+                    clampedZeroY - chartArea.top
+                );
+
+                ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+                ctx.fillRect(
+                    chartArea.left,
+                    clampedZeroY,
+                    chartArea.width,
+                    chartArea.bottom - clampedZeroY
+                );
+
+                if (zeroY >= chartArea.top && zeroY <= chartArea.bottom) {
+                    ctx.beginPath();
+                    ctx.moveTo(chartArea.left, zeroY);
+                    ctx.lineTo(chartArea.right, zeroY);
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeStyle = "rgba(100, 222, 233, 0.55)";
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        };
+
+        const ctx = document.getElementById("evalGraph");
+
+        const evalChart = new Chart(ctx, {
+            type: "line",
+            plugins: [splitBackgroundPlugin],
+            data: {
+                labels: analysis.map(move => `${move.move_number}. ${move.move}`),
+                datasets: [{
+                    label: "Evaluation",
+                    data: evaluations,
+                    borderColor: "#64dee9",
+                    borderWidth: 2,
+                    tension: 0.25,
+                    fill: {
+                        target: "origin",
+                        above: "rgba(255, 255, 255, 0.35)",
+                        below: "rgba(15, 15, 15, 0.75)"
+                    },
+                    pointBackgroundColor: pointColors,
+                    pointBorderColor: "#151515",
+                    pointBorderWidth: 1.5,
+                    pointRadius: 4.5,
+                    pointHoverRadius: 7
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                resizeDelay: 100,
+                onClick: (event, elements) => {
+                    if (elements.length > 0) {
+                        showMove(elements[0].index);
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        backgroundColor: "#151515",
+                        titleColor: "#64dee9",
+                        bodyColor: "#ffffff",
+                        borderColor: "#2c2c2c",
+                        borderWidth: 1,
+                        callbacks: {
+                            label: function(context) {
+                                const move = analysis[context.dataIndex];
+                                const val = context.parsed.y;
+                                const sign = val > 0 ? "+" : "";
+                                return `Eval: ${sign}${val.toFixed(2)} (${move.classification})`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        display: false
+                    },
+                    y: {
+                        suggestedMin: -5,
+                        suggestedMax: 5,
+                        grid: {
+                            color: "rgba(255, 255, 255, 0.05)"
+                        },
+                        ticks: {
+                            color: "#9e9e9e",
+                            callback: function(value) {
+                                return value > 0 ? `+${value}` : value;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        function updateEvalBar(evalScore) {
+            const whiteBar = document.getElementById("evalBarWhite");
+            const blackBar = document.getElementById("evalBarBlack");
+            const topLabel = document.getElementById("evalScoreTop");
+            const bottomLabel = document.getElementById("evalScoreBottom");
+            const statusText = document.getElementById("evalStatusText");
+            const dot = document.getElementById("evalDot");
+
+            if (!whiteBar || !blackBar) return;
+
+            const clamped = Math.max(-10, Math.min(10, evalScore));
+            const whitePercent = 50 + (clamped / 10) * 45;
+            const blackPercent = 100 - whitePercent;
+
+            whiteBar.style.height = whitePercent + "%";
+            blackBar.style.height = blackPercent + "%";
+
+            const formatted = Math.abs(evalScore).toFixed(1);
+            dot.className = "eval-indicator";
+
+            if (evalScore > 0.25) {
+                bottomLabel.textContent = "+" + formatted;
+                topLabel.textContent = "";
+                statusText.textContent = `White is winning (+${formatted})`;
+                dot.classList.add("white-winning");
+            } else if (evalScore < -0.25) {
+                topLabel.textContent = "-" + formatted;
+                bottomLabel.textContent = "";
+                statusText.textContent = `Black is winning (-${formatted})`;
+                dot.classList.add("black-winning");
+            } else {
+                bottomLabel.textContent = "0.0";
+                topLabel.textContent = "";
+                statusText.textContent = "Equal position (0.0)";
+            }
+        }
+
+        function clearBoardHighlights() {
+            const classesToRemove = [
+                "highlight-from",
+                "highlight-to",
+                "highlight-best",
+                "highlight-excellent",
+                "highlight-good",
+                "highlight-inaccuracy",
+                "highlight-mistake",
+                "highlight-blunder"
+            ];
+
+            document.querySelectorAll("#board [class*='square-']").forEach(sq => {
+                sq.classList.remove(...classesToRemove);
+            });
+        }
+
+        function highlightMoveSquares(move) {
+            clearBoardHighlights();
+            if (!move || !move.to) return;
+
+            const fromEl = document.querySelector(`#board .square-${move.from}`);
+            const toEl = document.querySelector(`#board .square-${move.to}`);
+            const cls = (move.classification || "").toLowerCase();
+
+            if (fromEl) {
+                fromEl.classList.add("highlight-from");
+            }
+
+            if (toEl && cls) {
+                toEl.classList.add("highlight-to", `highlight-${cls}`);
+            }
+        }
+
+        function showMove(index) {
+            currentMove = index;
+            rows.forEach(row => row.classList.remove("selected-move"));
+
+            if (index < 0) {
+                board.start();
+                clearBoardHighlights();
+                updateEvalBar(0);
+                updateCoachCallout(null);
+            } else {
+                const move = analysis[index];
+                board.position(move.fen);
+                rows[index].classList.add("selected-move");
+                rows[index].scrollIntoView({ block: "nearest", behavior: "smooth" });
+                updateEvalBar(move.evaluation || 0);
+                highlightMoveSquares(move);
+                updateCoachCallout(move);
+            }
+        }
+
+        document.getElementById("prevBtn").onclick = function() {
+            if (currentMove > -1) showMove(currentMove - 1);
+        };
+
+        document.getElementById("nextBtn").onclick = function() {
+            if (currentMove < analysis.length - 1) showMove(currentMove + 1);
+        };
+
+        document.addEventListener("keydown", function(e) {
+            if (e.key === "ArrowLeft" && currentMove > -1) {
+                showMove(currentMove - 1);
+            } else if (e.key === "ArrowRight" && currentMove < analysis.length - 1) {
+                showMove(currentMove + 1);
+            }
+        });
+
+        showMove(-1);
+    </script>
+</body>
+</html>
