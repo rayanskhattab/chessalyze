@@ -225,38 +225,39 @@ def analyze_game(pgn):
 
 from pydantic import BaseModel
 
+
 class CoachReport(BaseModel):
     summary: str
     strengths: list[str]
     weaknesses: list[str]
     training_recommendations: list[str]
-
+    move_explanations: list[str]
 
 def generate_coach_report(analysis, stats, accuracy):
-    critical_moves = [
-        {
-            "move_number": m["move_number"],
-            "color": m["color"],
-            "played": m["move"],
-            "best": m["best_move"],
-            "cp_loss": m["cp_loss"],
-            "classification": m["classification"]
-        }
-        for m in analysis
-        if m["classification"] in ("Blunder", "Mistake", "Inaccuracy")
-    ][:12]
+    compact_moves = [
+        f"{i + 1}. {m['move_number']}. {'...' if m['color'] == 'Black' else ''}{m['move']} "
+        f"({m['classification']}, best: {m['best_move']}, eval: {m['evaluation']:+.2f})"
+        for i, m in enumerate(analysis)
+    ]
 
     prompt = f"""
-You are a professional chess coach reviewing a game.
+You are a friendly, sharp chess coach reviewing a game.
 Game Accuracy: {accuracy}%
 Move Stats: {stats}
-Key Mistakes: {critical_moves}
 
-Provide a concise summary, 3 specific strengths, 3 weaknesses, and 3 actionable training recommendations.
+Full Move List ({len(analysis)} half-moves):
+{chr(10).join(compact_moves)}
+
+Return:
+1. summary: A concise 2-3 sentence overview of the game.
+2. strengths: 3 specific things played well.
+3. weaknesses: 3 specific areas to improve.
+4. training_recommendations: 3 actionable practice drills.
+5. move_explanations: A list of EXACTLY {len(analysis)} strings—one brief, insightful 1-sentence coaching note for each half-move in exact order (index 0 = first half-move, etc.), explaining why the move worked or what the best move accomplished.
 """
     try:
         response = client.models.generate_content(
-            model="models/gemini-3.5-flash-lite",
+            model="gemini-3.5-flash-lite",
             contents=prompt,
             config={
                 "response_mime_type": "application/json",
@@ -267,13 +268,36 @@ Provide a concise summary, 3 specific strengths, 3 weaknesses, and 3 actionable 
     except Exception as e:
         print("GEMINI ERROR:", repr(e))
         return {
-            "summary": f"AI coach error: {type(e).__name__}. Check Render logs for details.",
+            "summary": "The AI coach is temporarily unavailable. Please try again in a few minutes.",
             "strengths": [],
             "weaknesses": [],
-            "training_recommendations": []
+            "training_recommendations": [],
+            "move_explanations": []
         }
-
+        
 @app.route("/analyze", methods=["POST", "GET"])
+for move in white_moves:
+    stats[move["classification"]] += 1
+
+        # Reuse cached coach report if already saved, otherwise generate & cache it
+    if analysis and "explanation" in analysis[0] and os.path.exists(f"analysis_cache/{uuid}_coach.json"):
+        with open(f"analysis_cache/{uuid}_coach.json") as f:
+                coach = json.load(f)
+    else:
+        coach = generate_coach_report(analysis, stats, accuracy)
+        explanations = coach.get("move_explanations", [])
+
+    for i, move in enumerate(analysis):
+        move["explanation"] = (
+                    explanations[i]
+        if i < len(explanations) and explanations[i]
+        else f"{move['classification']} move ({move['move']}). Engine preferred {move['best_move']}."
+                )
+
+    with open(filename, "w") as f:
+                json.dump(analysis, f)
+    with open(f"analysis_cache/{uuid}_coach.json", "w") as f:
+                json.dump(coach, f)
 def analyze():
     if request.method == "POST":
         uuid = request.form["uuid"]
