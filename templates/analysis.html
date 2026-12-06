@@ -70,10 +70,15 @@
                             <path d="M10.5 7.5v6M7.5 10.5h6" stroke-width="1.8"></path>
                         </svg>
                     </div>
-                    <div class="coach-message-content">
-                        <div class="coach-message-header">
-                            <span class="coach-label">AI Coach</span>
-                            <span class="coach-move-badge" id="coach-move-badge">Starting Position</span>
+                    <div class="coach-message-content" style="flex: 1;">
+                        <div class="coach-message-header" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <div>
+                                <span class="coach-label">AI Coach</span>
+                                <span class="coach-move-badge" id="coach-move-badge">Starting Position</span>
+                            </div>
+                            <button type="button" id="bestLineToggleBtn" style="display:none; background:rgba(100,222,233,0.14); color:#64dee9; border:1px solid #64dee9; border-radius:6px; padding:4px 10px; font-size:0.82rem; font-weight:600; cursor:pointer;">
+                                ✨ Show Best Line
+                            </button>
                         </div>
                         <p class="coach-explanation-text" id="coach-explanation-text">
                             Select any move or use the arrow keys to inspect the AI coach's breakdown of each position.
