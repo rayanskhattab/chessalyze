@@ -199,12 +199,34 @@ def analyze_game(pgn):
 
     for move in moves:
         info = engine.analyse(board, chess.engine.Limit(time=0.015))
-        best_move = info["pv"][0]
+        pv_moves = info.get("pv", [])
+        best_move = pv_moves[0]
+
+        # Build up to 4 moves of the engine's recommended continuation
+        pv_board = board.copy()
+        best_line = []
+        for pv_m in pv_moves[:4]:
+            pv_san = pv_board.san(pv_m)
+            pv_from = chess.square_name(pv_m.from_square)
+            pv_to = chess.square_name(pv_m.to_square)
+            pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
+            pv_num = pv_board.fullmove_number
+            pv_board.push(pv_m)
+            best_line.append({
+                "move_number": pv_num,
+                "color": pv_color,
+                "move": pv_san,
+                "fen": pv_board.fen(),
+                "from": pv_from,
+                "to": pv_to,
+            })
+
         positions.append({
             "fen": board.fen(),
             "turn": board.turn,
             "san": board.san(move),
             "best_san": board.san(best_move),
+            "best_line": best_line,
             "best_score": info["score"].pov(board.turn).score(mate_score=1000),
             "white_score": info["score"].white().score(mate_score=1000),
             "from": chess.square_name(move.from_square),
@@ -234,6 +256,7 @@ def analyze_game(pgn):
             "color": color,
             "move": pos["san"],
             "best_move": pos["best_san"],
+            "best_line": pos["best_line"],
             "best_score": pos["best_score"],
             "played_score": played_score,
             "cp_loss": cp_loss,
@@ -244,8 +267,7 @@ def analyze_game(pgn):
             "to": pos["to"],
         })
 
-    return analysis
-def cp_to_win_percent(cp):
+    return analysisdef cp_to_win_percent(cp):
     clamped = max(-1000, min(1000, cp))
     return 50.0 + 50.0 * (2.0 / (1.0 + math.exp(-0.00368208 * clamped)) - 1.0)
 
