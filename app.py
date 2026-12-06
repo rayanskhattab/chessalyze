@@ -1,7 +1,8 @@
 import json
+import math
 import os
 from io import StringIO
-import math
+
 import chess
 import chess.engine
 import chess.pgn
@@ -24,8 +25,6 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 stockfish_path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
 engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
 engine.configure({"Hash": 16, "Threads": 1})
-
-os.makedirs("analysis_cache", exist_ok=True)
 
 CHESS_COM_HEADERS = {
     "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
@@ -202,7 +201,6 @@ def analyze_game(pgn):
         pv_moves = info.get("pv", [])
         best_move = pv_moves[0]
 
-        # Build up to 4 moves of the engine's recommended continuation
         pv_board = board.copy()
         best_line = []
         for pv_m in pv_moves[:4]:
@@ -268,14 +266,12 @@ def analyze_game(pgn):
         })
 
     return analysis
-    
-def cp_to_win_percent(cp):
-    clamped = max(-1000, min(1000, cp))
-    return 50.0 + 50.0 * (2.0 / (1.0 + math.exp(-0.00368208 * clamped)) - 1.0)
+
 
 def cp_to_win_percent(cp):
     clamped = max(-1000, min(1000, cp))
     return 50.0 + 50.0 * (2.0 / (1.0 + math.exp(-0.00368208 * clamped)) - 1.0)
+
 
 def move_win_accuracy(win_before, win_after):
     win_loss = max(0.0, win_before - win_after)
@@ -295,7 +291,6 @@ def compute_player_accuracy(player_moves):
         win_after = cp_to_win_percent(m["played_score"])
         move_scores.append(move_win_accuracy(win_before, win_after))
 
-    # Blend arithmetic mean and harmonic mean (matches CAPS2 / Lichess game aggregation)
     arithmetic_mean = sum(move_scores) / len(move_scores)
     harmonic_mean = len(move_scores) / sum(1.0 / max(s, 1.0) for s in move_scores)
     blended = (arithmetic_mean + harmonic_mean) / 2.0
@@ -319,16 +314,16 @@ def extract_pgn_context(pgn, username):
         opponent_name = black_name
 
     if result == "1-0":
-        winner_text = f"White ({white_name}) won"
+        winner_text = "White (" + white_name + ") won"
     elif result == "0-1":
-        winner_text = f"Black ({black_name}) won"
+        winner_text = "Black (" + black_name + ") won"
     elif result == "1/2-1/2":
         winner_text = "Game ended in a draw"
     else:
         winner_text = "Result unknown"
 
     if termination:
-        winner_text += f" ({termination})"
+        winner_text += " (" + termination + ")"
 
     return {
         "player_color": player_color,
@@ -339,6 +334,7 @@ def extract_pgn_context(pgn, username):
         "result": result,
         "winner_text": winner_text,
     }
+
 
 def generate_coach_report(analysis, stats, accuracy, game_meta):
     compact_moves = []
@@ -421,6 +417,10 @@ def analyze():
         if os.path.exists(filename):
             with open(filename) as f:
                 analysis = json.load(f)
+            if not analysis or "best_line" not in analysis[0]:
+                analysis = analyze_game(pgn)
+                with open(filename, "w") as f:
+                    json.dump(analysis, f)
         else:
             analysis = analyze_game(pgn)
             with open(filename, "w") as f:
@@ -435,7 +435,6 @@ def analyze():
             "Blunder": 0,
         }
 
-        # Filter strictly to the player's own moves (White OR Black)
         player_moves = [move for move in analysis if move["color"] == player_color]
         accuracy = compute_player_accuracy(player_moves)
 
@@ -475,6 +474,7 @@ def analyze():
         )
 
     return redirect("/games")
+
 
 if __name__ == "__main__":
     app.run(debug=True)
