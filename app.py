@@ -628,5 +628,37 @@ def analyze():
     return redirect("/games")
 
 
+@app.route("/scout", methods=["GET", "POST"])
+def scout_games():
+    username = session.get("chess_username")
+    if not username:
+        return redirect("/")
+
+    games = get_recent_games(username)
+    if not games:
+        return redirect("/")
+
+    sample = games[:25]
+    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
+    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
+    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
+    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_{safe_latest}.json")
+
+    if os.path.exists(cache_path):
+        with open(cache_path) as f:
+            report = json.load(f)
+    else:
+        report = generate_scouting_report(username, sample)
+        if report.get("ai_available"):
+            with open(cache_path, "w") as f:
+                json.dump(report, f)
+
+    return render_template(
+        "scout.html",
+        username=username,
+        game_count=len(sample),
+        report=report
+    )
+
 if __name__ == "__main__":
     app.run(debug=True)
