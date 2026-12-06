@@ -159,19 +159,20 @@ def generate_scouting_report(username, games):
     digest_text, record_str = build_25_game_digest(games, username)
 
     prompt = (
-        "You are an elite chess coach conducting a deep 25-game scouting report for " + username + ".\n"
+        "You are an elite chess coach creating an interactive 6-step visual walkthrough of "
+        + username + "'s last " + str(len(games)) + " games.\n"
         + "Overall Record: " + record_str + ".\n\n"
-        + "Analyze all 25 games below to uncover recurring tactical, positional, opening, endgame, and time-management patterns.\n"
-        + "CRITICAL REQUIREMENT: Every strength and weakness MUST cite 2-3 SPECIFIC games from the list below, "
-        + "including the opponent's name, color played, result, and exact move numbers/moves where the pattern happened.\n\n"
+        + "Review the games below and pick 6 pivotal moments (3 Strengths and 3 Weaknesses) from specific games.\n"
+        + "CRITICAL: Use the exact Game # (1 to " + str(len(games)) + "), exact move_number, color ('White' or 'Black'), "
+        + "and move_san from the move list so our board viewer jumps to that exact position.\n\n"
         + digest_text + "\n\n"
         + "Return JSON matching the schema:\n"
-        + "- overall_summary: 3-sentence executive summary of " + username + "'s play style and biggest opportunities.\n"
+        + "- overall_summary: 2-sentence overview of " + username + "'s tendencies.\n"
         + "- record_summary: '" + record_str + "'\n"
-        + "- strengths: 3 distinct strengths, each with 2-3 specific game examples.\n"
-        + "- weaknesses: 3 distinct weaknesses, each with 2-3 specific game examples.\n"
-        + "- improvements: 4 concrete, prioritized training recommendations.\n"
-        + "- opening_notes: 3 takeaways about " + username + "'s White and Black opening repertoire."
+        + "- steps: 6 steps alternating or grouped (3 with category='Strength', 3 with category='Weakness'). "
+        + "For each step, write a punchy title, a concise 2-sentence 'why_it_matters' explanation, "
+        + "and a concrete 1-2 sentence 'how_to_improve' action tip.\n"
+        + "- opening_notes: 3 short takeaways about " + username + "'s White and Black openings."
     )
 
     fallback_models = [
@@ -191,6 +192,7 @@ def generate_scouting_report(username, games):
                 },
             )
             data = json.loads(response.text)
+            data["steps"] = enrich_scout_steps_with_boards(data.get("steps", []), games, username)
             data["ai_available"] = True
             return data
         except Exception as e:
@@ -200,11 +202,10 @@ def generate_scouting_report(username, games):
         "ai_available": False,
         "overall_summary": "The AI coach is temporarily busy. Please try again in a moment.",
         "record_summary": record_str,
-        "strengths": [],
-        "weaknesses": [],
-        "improvements": [],
+        "steps": [],
         "opening_notes": []
     }
+    
 class PatternExample(BaseModel):
     opponent: str
     color: str
@@ -226,7 +227,70 @@ class ScoutingReport(BaseModel):
     weaknesses: list[PatternInsight]
     improvements: list[str]
     opening_notes: list[str]
+class ScoutStep(BaseModel):
+    category: str  # "Strength" or "Weakness"
+    title: str
+    game_number: int
+    move_number: int
+    color: str  # "White" or "Black"
+    opponent: str
+    result: str
+    move_san: str
+    why_it_matters: str
+    how_to_improve: str
 
+def enrich_scout_steps_with_boards(steps, games, username):
+    enriched = []
+    for step in steps:
+        idx = step.get("game_number", 1) - 1
+        if idx < 0 or idx >= len(games):
+            idx = 0
+
+        g = games[idx]
+        pgn = g.get("pgn", "")
+        game = chess.pgn.read_game(StringIO(pgn))
+
+        fen = chess.STARTING_FEN
+        from_sq = ""
+        to_sq = ""
+        orientation = "white"
+
+        if game:
+            headers = game.headers
+            black_name = headers.get("Black", "")
+            if username and black_name.lower() == username.lower():
+                orientation = "black"
+
+            target_move_num = max(1, step.get("move_number", 1))
+            target_color = chess.WHITE if step.get("color", "White").lower() == "white" else chess.BLACK
+
+            board = game.board()
+            for m in game.mainline_moves():
+                cur_num = board.fullmove_number
+                cur_turn = board.turn
+                f_sq = chess.square_name(m.from_square)
+                t_sq = chess.square_name(m.to_square)
+                board.push(m)
+                fen = board.fen()
+                from_sq = f_sq
+                to_sq = t_sq
+                if cur_num == target_move_num and cur_turn == target_color:
+                    break
+
+        step_copy = dict(step)
+        step_copy["fen"] = fen
+        step_copy["from"] = from_sq
+        step_copy["to"] = to_sq
+        step_copy["orientation"] = orientation
+        enriched.append(step_copy)
+
+    return enriched
+
+class ScoutingReport(BaseModel):
+    overall_summary: str
+    record_summary: str
+    steps: list[ScoutStep]
+    opening_notes: list[str]
 
 
 
@@ -628,6 +692,58 @@ def analyze():
     return redirect("/games")
 
 
+def generate_scouting_report(username, games):
+    digest_text, record_str = build_25_game_digest(games, username)
+
+    prompt = (
+        "You are an elite chess coach creating an interactive 6-step visual walkthrough of "
+        + username + "'s last " + str(len(games)) + " games.\n"
+        + "Overall Record: " + record_str + ".\n\n"
+        + "Review the games below and pick 6 pivotal moments (3 Strengths and 3 Weaknesses) from specific games.\n"
+        + "CRITICAL: Use the exact Game # (1 to " + str(len(games)) + "), exact move_number, color ('White' or 'Black'), "
+        + "and move_san from the move list so our board viewer jumps to that exact position.\n\n"
+        + digest_text + "\n\n"
+        + "Return JSON matching the schema:\n"
+        + "- overall_summary: 2-sentence overview of " + username + "'s tendencies.\n"
+        + "- record_summary: '" + record_str + "'\n"
+        + "- steps: 6 steps alternating or grouped (3 with category='Strength', 3 with category='Weakness'). "
+        + "For each step, write a punchy title, a concise 2-sentence 'why_it_matters' explanation, "
+        + "and a concrete 1-2 sentence 'how_to_improve' action tip.\n"
+        + "- opening_notes: 3 short takeaways about " + username + "'s White and Black openings."
+    )
+
+    fallback_models = [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
+    ]
+
+    for model_name in fallback_models:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": ScoutingReport,
+                },
+            )
+            data = json.loads(response.text)
+            data["steps"] = enrich_scout_steps_with_boards(data.get("steps", []), games, username)
+            data["ai_available"] = True
+            return data
+        except Exception as e:
+            print("SCOUT GEMINI ERROR (" + model_name + "):", repr(e))
+
+    return {
+        "ai_available": False,
+        "overall_summary": "The AI coach is temporarily busy. Please try again in a moment.",
+        "record_summary": record_str,
+        "steps": [],
+        "opening_notes": []
+    }
+
+
 @app.route("/scout", methods=["GET", "POST"])
 def scout_games():
     username = session.get("chess_username")
@@ -642,7 +758,7 @@ def scout_games():
     latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
     safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
     safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_{safe_latest}.json")
+    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_steps_{safe_latest}.json")
 
     if os.path.exists(cache_path):
         with open(cache_path) as f:
@@ -659,6 +775,5 @@ def scout_games():
         game_count=len(sample),
         report=report
     )
-
 if __name__ == "__main__":
     app.run(debug=True)
