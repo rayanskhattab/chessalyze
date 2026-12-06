@@ -268,7 +268,7 @@ def analyze_game(pgn):
         })
 
     return analysisdef cp_to_win_percent(cp):
-    clamped = max(-1000, min(1000, cp))
+        clamped = max(-1000, min(1000, cp))
     return 50.0 + 50.0 * (2.0 / (1.0 + math.exp(-0.00368208 * clamped)) - 1.0)
 
 
