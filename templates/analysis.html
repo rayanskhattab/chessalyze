@@ -200,6 +200,12 @@
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
+    <script id="analysis-data" type="application/json">{{ analysis | tojson }}</script>
+    <script id="game-config" type="application/json">{"playerColor": "{{ player_color or 'white' }}"}</script>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
+
     <script>
         const gameConfigEl = document.getElementById("game-config");
         const gameConfig = gameConfigEl ? JSON.parse(gameConfigEl.textContent) : { playerColor: "white" };
@@ -219,6 +225,19 @@
         const coachBadgeEl = document.getElementById("coach-move-badge");
         const coachTextEl = document.getElementById("coach-explanation-text");
         const coachBoxEl = document.getElementById("move-coach-box");
+        const bestLineBtn = document.getElementById("bestLineToggleBtn");
+
+        const rows = document.querySelectorAll("tr[data-fen]");
+        let currentMove = -1;
+        let inBestLine = false;
+        let bestLineIndex = 0;
+
+        function formatLineSequence(line) {
+            return line.map((step, i) => {
+                if (step.color === "White") return `${step.move_number}. ${step.move}`;
+                return i === 0 ? `${step.move_number}... ${step.move}` : step.move;
+            }).join(" ");
+        }
 
         function updateCoachCallout(move) {
             if (!coachTextEl || !coachBadgeEl || !coachBoxEl) return;
@@ -231,6 +250,25 @@
                 coachBadgeEl.textContent = "Starting Position";
                 coachBadgeEl.className = "coach-move-badge";
                 coachTextEl.textContent = "Select any move or use the arrow keys to inspect the AI coach's breakdown of each position.";
+                if (bestLineBtn) bestLineBtn.style.display = "none";
+                return;
+            }
+
+            const hasAlternative = move.best_line && move.best_line.length > 0 && move.move !== move.best_move;
+
+            if (inBestLine && hasAlternative) {
+                const pvStep = move.best_line[bestLineIndex];
+                const stepPrefix = pvStep.color === "Black" ? `${pvStep.move_number}... ` : `${pvStep.move_number}. `;
+                coachBadgeEl.textContent = `Best Line (${bestLineIndex + 1}/${move.best_line.length}): ${stepPrefix}${pvStep.move}`;
+                coachBadgeEl.className = "coach-move-badge badge-best";
+                coachTextEl.textContent = `Engine continuation: ${formatLineSequence(move.best_line)} — Use Next/Prev to step through, or return to the game.`;
+
+                if (bestLineBtn) {
+                    bestLineBtn.style.display = "inline-block";
+                    bestLineBtn.textContent = "↩ Back to Game";
+                    bestLineBtn.style.background = "#64dee9";
+                    bestLineBtn.style.color = "#111111";
+                }
                 return;
             }
 
@@ -239,13 +277,49 @@
             coachBadgeEl.textContent = `${prefix}${move.move} · ${move.classification}`;
             coachBadgeEl.className = `coach-move-badge badge-${cls}`;
             coachTextEl.textContent = move.explanation || `${move.classification} move (${move.move}). Engine preferred ${move.best_move}.`;
+
+            if (bestLineBtn) {
+                if (hasAlternative) {
+                    bestLineBtn.style.display = "inline-block";
+                    bestLineBtn.textContent = `✨ Show Best Line (${move.best_move})`;
+                    bestLineBtn.style.background = "rgba(100,222,233,0.14)";
+                    bestLineBtn.style.color = "#64dee9";
+                } else {
+                    bestLineBtn.style.display = "none";
+                }
+            }
         }
 
-        const rows = document.querySelectorAll("tr[data-fen]");
-        let currentMove = -1;
+        if (bestLineBtn) {
+            bestLineBtn.addEventListener("click", function() {
+                if (currentMove < 0 || !analysis[currentMove]) return;
+                if (inBestLine) {
+                    inBestLine = false;
+                    bestLineIndex = 0;
+                    showMove(currentMove);
+                } else {
+                    inBestLine = true;
+                    bestLineIndex = 0;
+                    showBestLineStep(0);
+                }
+            });
+        }
+
+        function showBestLineStep(stepIdx) {
+            const move = analysis[currentMove];
+            if (!move || !move.best_line || !move.best_line[stepIdx]) return;
+
+            bestLineIndex = stepIdx;
+            const pvStep = move.best_line[stepIdx];
+            board.position(pvStep.fen);
+            highlightMoveSquares({ from: pvStep.from, to: pvStep.to, classification: "Best" });
+            updateCoachCallout(move);
+        }
 
         rows.forEach(function(row, idx) {
             row.addEventListener("click", function() {
+                inBestLine = false;
+                bestLineIndex = 0;
                 showMove(idx);
             });
         });
@@ -276,22 +350,10 @@
                 const clampedZeroY = Math.max(chartArea.top, Math.min(chartArea.bottom, zeroY));
 
                 ctx.save();
-
                 ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-                ctx.fillRect(
-                    chartArea.left,
-                    chartArea.top,
-                    chartArea.width,
-                    clampedZeroY - chartArea.top
-                );
-
+                ctx.fillRect(chartArea.left, chartArea.top, chartArea.width, clampedZeroY - chartArea.top);
                 ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-                ctx.fillRect(
-                    chartArea.left,
-                    clampedZeroY,
-                    chartArea.width,
-                    chartArea.bottom - clampedZeroY
-                );
+                ctx.fillRect(chartArea.left, clampedZeroY, chartArea.width, chartArea.bottom - clampedZeroY);
 
                 if (zeroY >= chartArea.top && zeroY <= chartArea.bottom) {
                     ctx.beginPath();
@@ -301,7 +363,6 @@
                     ctx.strokeStyle = "rgba(100, 222, 233, 0.55)";
                     ctx.stroke();
                 }
-
                 ctx.restore();
             }
         };
@@ -339,13 +400,13 @@
                     resizeDelay: 100,
                     onClick: (event, elements) => {
                         if (elements.length > 0) {
+                            inBestLine = false;
+                            bestLineIndex = 0;
                             showMove(elements[0].index);
                         }
                     },
                     plugins: {
-                        legend: {
-                            display: false
-                        },
+                        legend: { display: false },
                         tooltip: {
                             backgroundColor: "#151515",
                             titleColor: "#64dee9",
@@ -363,15 +424,11 @@
                         }
                     },
                     scales: {
-                        x: {
-                            display: false
-                        },
+                        x: { display: false },
                         y: {
                             suggestedMin: -5,
                             suggestedMax: 5,
-                            grid: {
-                                color: "rgba(255, 255, 255, 0.05)"
-                            },
+                            grid: { color: "rgba(255, 255, 255, 0.05)" },
                             ticks: {
                                 color: "#9e9e9e",
                                 callback: function(value) {
@@ -451,17 +508,14 @@
             const toEl = document.querySelector(`#board .square-${move.to}`);
             const cls = (move.classification || "").toLowerCase();
 
-            if (fromEl) {
-                fromEl.classList.add("highlight-from");
-            }
-
-            if (toEl && cls) {
-                toEl.classList.add("highlight-to", `highlight-${cls}`);
-            }
+            if (fromEl) fromEl.classList.add("highlight-from");
+            if (toEl && cls) toEl.classList.add("highlight-to", `highlight-${cls}`);
         }
 
         function showMove(index) {
             currentMove = index;
+            inBestLine = false;
+            bestLineIndex = 0;
             rows.forEach(row => row.classList.remove("selected-move"));
 
             if (index < 0) {
@@ -495,25 +549,45 @@
             }
         }
 
-        document.getElementById("prevBtn").addEventListener("click", function() {
+        function handlePrev() {
+            if (inBestLine) {
+                if (bestLineIndex > 0) {
+                    showBestLineStep(bestLineIndex - 1);
+                } else {
+                    inBestLine = false;
+                    showMove(currentMove);
+                }
+                return;
+            }
             if (currentMove > -1) showMove(currentMove - 1);
-        });
+        }
 
-        document.getElementById("nextBtn").addEventListener("click", function() {
+        function handleNext() {
+            if (inBestLine) {
+                const move = analysis[currentMove];
+                if (move && move.best_line && bestLineIndex < move.best_line.length - 1) {
+                    showBestLineStep(bestLineIndex + 1);
+                }
+                return;
+            }
             if (currentMove < analysis.length - 1) showMove(currentMove + 1);
-        });
+        }
+
+        document.getElementById("prevBtn").addEventListener("click", handlePrev);
+        document.getElementById("nextBtn").addEventListener("click", handleNext);
 
         document.addEventListener("keydown", function(e) {
-            if (e.key === "ArrowLeft" && currentMove > -1) {
+            if (e.key === "ArrowLeft") {
                 e.preventDefault();
-                showMove(currentMove - 1);
-            } else if (e.key === "ArrowRight" && currentMove < analysis.length - 1) {
+                handlePrev();
+            } else if (e.key === "ArrowRight") {
                 e.preventDefault();
-                showMove(currentMove + 1);
+                handleNext();
+            } else if (e.key === "Escape" && inBestLine) {
+                inBestLine = false;
+                showMove(currentMove);
             }
         });
 
         showMove(-1);
     </script>
-</body>
-</html>
