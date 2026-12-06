@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <title>25-Game AI Scouting Report - {{ username }}</title>
+    <style>
+        .scout-wrapper { max-width: 1100px; margin: 0 auto; padding: 24px; }
+        .scout-hero { background: #151515; border: 1px solid #2c2c2c; border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+        .scout-badge { display: inline-block; background: rgba(100, 222, 233, 0.14); color: #64dee9; border: 1px solid #64dee9; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; margin-bottom: 10px; }
+        .scout-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+        @media (max-width: 850px) { .scout-grid { grid-template-columns: 1fr; } }
+        .insight-card { background: #151515; border: 1px solid #2c2c2c; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+        .insight-card.strength { border-left: 4px solid #22c55e; }
+        .insight-card.weakness { border-left: 4px solid #f97316; }
+        .insight-title { color: #ffffff; font-size: 1.1rem; font-weight: 700; margin: 0 0 8px 0; }
+        .insight-desc { color: #cbd5e1; font-size: 0.95rem; line-height: 1.5; margin-bottom: 14px; }
+        .example-pill { background: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 0.88rem; }
+        .example-header { display: flex; justify-content: space-between; color: #64dee9; font-weight: 600; margin-bottom: 4px; }
+        .example-note { color: #d4d4d4; margin: 0; }
+        .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 850px) { .bottom-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/games">Games</a>
+        <a href="/scout" class="active">25-Game Scout</a>
+    </nav>
+
+    <div class="page-wrapper">
+        <div class="scout-wrapper">
+            <div class="scout-hero">
+                <span class="scout-badge">{{ game_count }}-Game Scouting Report · {{ report.record_summary }}</span>
+                <h1 style="margin: 6px 0 12px 0; color: #fff;">AI Coach Report for {{ username }}</h1>
+                <p style="color: #d4d4d4; line-height: 1.6; margin: 0;">{{ report.overall_summary }}</p>
+            </div>
+
+            <div class="scout-grid">
+                <div>
+                    <h2 style="color: #22c55e; margin-bottom: 14px;">Key Strengths</h2>
+                    {% for item in report.strengths %}
+                    <div class="insight-card strength">
+                        <h3 class="insight-title">{{ item.title }}</h3>
+                        <p class="insight-desc">{{ item.description }}</p>
+                        {% for ex in item.examples %}
+                        <div class="example-pill">
+                            <div class="example-header">
+                                <span>vs {{ ex.opponent }} ({{ ex.color }}) · {{ ex.result }}</span>
+                                <span>{{ ex.move_reference }}</span>
+                            </div>
+                            <p class="example-note">{{ ex.note }}</p>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <div>
+                    <h2 style="color: #f97316; margin-bottom: 14px;">Recurring Weaknesses</h2>
+                    {% for item in report.weaknesses %}
+                    <div class="insight-card weakness">
+                        <h3 class="insight-title">{{ item.title }}</h3>
+                        <p class="insight-desc">{{ item.description }}</p>
+                        {% for ex in item.examples %}
+                        <div class="example-pill">
+                            <div class="example-header">
+                                <span>vs {{ ex.opponent }} ({{ ex.color }}) · {{ ex.result }}</span>
+                                <span>{{ ex.move_reference }}</span>
+                            </div>
+                            <p class="example-note">{{ ex.note }}</p>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="bottom-grid">
+                <div class="insight-card">
+                    <h2 style="color: #64dee9; margin-top: 0;">Actionable Improvements</h2>
+                    <ul style="color: #e2e8f0; line-height: 1.7; padding-left: 20px;">
+                        {% for step in report.improvements %}
+                        <li>{{ step }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <div class="insight-card">
+                    <h2 style="color: #64dee9; margin-top: 0;">Opening Repertoire Takeaways</h2>
+                    <ul style="color: #e2e8f0; line-height: 1.7; padding-left: 20px;">
+                        {% for note in report.opening_notes %}
+                        <li>{{ note }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
