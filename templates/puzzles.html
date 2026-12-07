@@ -6,22 +6,11 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
-    <title>Tactics Path & Levels - Chessalyze</title>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <title>Tactics Path &amp; Levels - Chessalyze</title>
     <style>
-        .ui-icon {
-            width: 16px;
-            height: 16px;
-            vertical-align: middle;
-            flex-shrink: 0;
-            display: inline-block;
-        }
-        .ui-icon-lg {
-            width: 22px;
-            height: 22px;
-            vertical-align: middle;
-            flex-shrink: 0;
-            display: inline-block;
-        }
+        .ui-icon { width: 16px; height: 16px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
+        .ui-icon-lg { width: 22px; height: 22px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
         .stats-ribbon {
             max-width: 1140px;
             margin: 18px auto 0 auto;
@@ -36,12 +25,7 @@
             gap: 16px;
             box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
         }
-        .stat-pills {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            flex-wrap: wrap;
-        }
+        .stat-pills { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
         .stat-chip {
             background: #1d212b;
             border: 1px solid #303644;
@@ -54,39 +38,20 @@
             gap: 7px;
             color: #fff;
         }
-        .xp-progress-wrap {
-            flex: 1;
-            min-width: 220px;
-            max-width: 340px;
-        }
-        .xp-track {
-            width: 100%;
-            height: 10px;
-            background: #252a36;
-            border-radius: 999px;
-            overflow: hidden;
-            margin-top: 6px;
-        }
-        .xp-fill {
-            height: 100%;
-            width: 0%;
-            background: linear-gradient(90deg, #f59e0b, #22c55e);
-            border-radius: 999px;
-            transition: width 0.35s ease;
-        }
+        .xp-progress-wrap { flex: 1; min-width: 220px; max-width: 340px; }
+        .xp-track { width: 100%; height: 10px; background: #252a36; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+        .xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #22c55e); border-radius: 999px; transition: width 0.35s ease; }
 
         .puzzles-grid {
             display: grid;
             grid-template-columns: 320px minmax(340px, 450px) 1fr;
             gap: 22px;
             max-width: 1140px;
-            margin: 22px auto;
+            margin: 22px auto 40px auto;
             padding: 0 20px;
             align-items: start;
         }
-        @media (max-width: 1040px) {
-            .puzzles-grid { grid-template-columns: 1fr; }
-        }
+        @media (max-width: 1040px) { .puzzles-grid { grid-template-columns: 1fr; } }
 
         .card-box {
             background: #151820;
@@ -96,16 +61,7 @@
             box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
         }
 
-        /* Duolingo / Chess.com Winding Tactical Path */
-        .path-scroll {
-            max-height: 540px;
-            overflow-y: auto;
-            padding: 8px 6px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 10px;
-        }
+        .path-scroll { max-height: 540px; overflow-y: auto; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
         .level-divider {
             width: 100%;
             background: linear-gradient(90deg, rgba(100, 222, 233, 0.14), rgba(168, 85, 247, 0.14));
@@ -122,13 +78,7 @@
             text-transform: uppercase;
             letter-spacing: 0.04em;
         }
-        .path-node-wrap {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            width: 100%;
-            position: relative;
-        }
+        .path-node-wrap { display: flex; flex-direction: column; align-items: center; width: 100%; position: relative; }
         .path-node-btn {
             width: 66px;
             height: 66px;
@@ -144,95 +94,25 @@
             align-items: center;
             justify-content: center;
             box-shadow: 0 6px 0 #11141c;
-            transition: transform 0.12s ease, box-shadow 0.12s ease;
-            position: relative;
+            transition: transform 0.12s ease;
         }
-        .path-node-btn:hover {
-            transform: translateY(-2px);
-        }
-        .path-node-btn.solved {
-            background: #166534;
-            border-color: #22c55e;
-            box-shadow: 0 6px 0 #14532d;
-        }
-        .path-node-btn.current {
-            background: #0e7490;
-            border-color: #64dee9;
-            box-shadow: 0 6px 0 #155e75, 0 0 0 6px rgba(100, 222, 233, 0.18);
-        }
-        .path-node-btn.locked {
-            background: #181b22;
-            border-color: #2a2f3b;
-            color: #64748b;
-            box-shadow: 0 5px 0 #0f1116;
-        }
-        .path-node-label {
-            font-size: 0.76rem;
-            font-weight: 700;
-            color: #cbd5e1;
-            margin-top: 6px;
-            text-align: center;
-            max-width: 170px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
+        .path-node-btn:hover { transform: translateY(-2px); }
+        .path-node-btn.solved { background: #166534; border-color: #22c55e; box-shadow: 0 6px 0 #14532d; }
+        .path-node-btn.current { background: #0e7490; border-color: #64dee9; box-shadow: 0 6px 0 #155e75, 0 0 0 6px rgba(100, 222, 233, 0.18); }
+        .path-node-btn.locked { background: #181b22; border-color: #2a2f3b; color: #64748b; box-shadow: 0 5px 0 #0f1116; }
+        .path-node-label { font-size: 0.76rem; font-weight: 700; color: #cbd5e1; margin-top: 6px; text-align: center; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .offset-left { transform: translateX(-34px); }
         .offset-center { transform: translateX(0px); }
         .offset-right { transform: translateX(34px); }
 
         #puzzleBoard { width: 100%; }
 
-        .source-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 4px 10px;
-            border-radius: 999px;
-            font-size: 0.76rem;
-            font-weight: 800;
-            background: rgba(168, 85, 247, 0.16);
-            color: #d8b4fe;
-            border: 1px solid rgba(168, 85, 247, 0.45);
-        }
-        .source-pill.game-source {
-            background: rgba(100, 222, 233, 0.16);
-            color: #64dee9;
-            border-color: rgba(100, 222, 233, 0.45);
-        }
-        .status-banner {
-            padding: 12px 14px;
-            border-radius: 10px;
-            margin: 14px 0;
-            font-weight: 600;
-            font-size: 0.92rem;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: #1d212b;
-            border: 1px solid #303644;
-            color: #e2e8f0;
-        }
-        .puz-btn {
-            background: #20232a;
-            color: #fff;
-            border: 1px solid #383e4a;
-            border-radius: 8px;
-            padding: 9px 14px;
-            font-weight: 600;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            font-size: 0.88rem;
-        }
+        .source-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.45); }
+        .source-pill.game-source { background: rgba(100, 222, 233, 0.16); color: #64dee9; border-color: rgba(100, 222, 233, 0.45); }
+        .status-banner { padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; background: #1d212b; border: 1px solid #303644; color: #e2e8f0; }
+        .puz-btn { background: #20232a; color: #fff; border: 1px solid #383e4a; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; font-size: 0.88rem; }
         .puz-btn:hover { border-color: #64dee9; color: #64dee9; }
-        .puz-btn.primary {
-            background: #64dee9;
-            color: #0d0d0d;
-            border-color: #64dee9;
-            font-weight: 700;
-        }
+        .puz-btn.primary { background: #64dee9; color: #0d0d0d; border-color: #64dee9; font-weight: 700; }
         .puz-btn.primary:hover { color: #0d0d0d; opacity: 0.92; }
     </style>
 </head>
@@ -242,70 +122,34 @@
         <a href="/games">Games</a>
         <a href="/scout">25-Game Scout</a>
         <a href="/puzzles" class="active">Puzzles</a>
+
+        <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+            {% if session.get('user') %}
+                <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
+                     style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
+                    {{ session['user'].get('name', 'Signed In') }}
+                </span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
+                    Sign Out
+                </a>
+            {% elif google_client_id %}
+                <div id="g_id_onload"
+                     data-client_id="{{ google_client_id }}"
+                     data-callback="handleGoogleCredential"
+                     data-auto_prompt="false">
+                </div>
+                <div class="g_id_signin"
+                     data-type="standard"
+                     data-size="medium"
+                     data-theme="filled_black"
+                     data-text="signin_with"
+                     data-shape="pill">
+                </div>
+            {% endif %}
+        </div>
     </nav>
-    <!-- Add inside <head> -->
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 
-<!-- Add inside <nav> on the right side -->
-<div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% elif google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-    {% endif %}
-</div>
-
-<script>
-    async function handleGoogleCredential(response) {
-        try {
-            const res = await fetch("/auth/google", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ credential: response.credential })
-            });
-            const data = await res.json();
-            if (data.status === "ok") {
-                if (data.progress) {
-                    Object.entries(data.progress).forEach(([k, v]) => {
-                        try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
-                    });
-                }
-                window.location.reload();
-            }
-        } catch (err) {
-            console.error("Google sign-in error:", err);
-        }
-    }
-
-    // Helper for scout.html, puzzles.html, and games.html to push progress to the signed-in Google account
-    window.syncProgressToAccount = async function (key, valueObj) {
-        try {
-            await fetch("/api/account/progress", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ progress: { [key]: valueObj } })
-            });
-        } catch (e) {}
-    };
-</script>
     <div class="page-wrapper">
         <header class="top-header">
             <div class="brand">
@@ -314,7 +158,6 @@
             </div>
         </header>
 
-        <!-- Top XP, Level, Streak & Game-Puzzles Ribbon -->
         <div style="padding: 0 20px;">
             <div class="stats-ribbon">
                 <div class="stat-pills">
@@ -354,7 +197,6 @@
         </div>
 
         <div class="puzzles-grid">
-            <!-- Left: Duolingo / Chess.com Winding Level Path -->
             <div class="card-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <strong style="color:#fff; font-size:0.98rem;">Tactics Path</strong>
@@ -367,12 +209,10 @@
                 </button>
             </div>
 
-            <!-- Middle: Interactive Puzzle Board -->
             <div class="card-box">
                 <div id="puzzleBoard"></div>
             </div>
 
-            <!-- Right: Active Puzzle Details & Controls -->
             <div class="card-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                     <span class="source-pill" id="puzzleSourceBadge">Verified Tactics</span>
@@ -416,6 +256,25 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
+        async function handleGoogleCredential(response) {
+            try {
+                const res = await fetch("/auth/google", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ credential: response.credential })
+                });
+                const data = await res.json();
+                if (data.status === "ok") {
+                    if (data.progress) {
+                        Object.entries(data.progress).forEach(([k, v]) => {
+                            try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
+                        });
+                    }
+                    window.location.reload();
+                }
+            } catch (err) {}
+        }
+
         let puzzles = JSON.parse(document.getElementById("puzzles-data").textContent || "[]");
         const pUser = JSON.parse(document.getElementById("puzzles-user").textContent || '{"username":"guest"}');
         const storeKey = "chessalyze_puzzle_path_" + pUser.username.toLowerCase();
@@ -444,12 +303,18 @@
         };
 
         function saveProgress() {
+            const payload = {
+                xp: state.xp,
+                streak: state.streak,
+                solvedIds: Array.from(solvedSet)
+            };
             try {
-                localStorage.setItem(storeKey, JSON.stringify({
-                    xp: state.xp,
-                    streak: state.streak,
-                    solvedIds: Array.from(solvedSet)
-                }));
+                localStorage.setItem(storeKey, JSON.stringify(payload));
+                fetch("/api/account/progress", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ progress: { [storeKey]: payload } })
+                }).catch(() => {});
             } catch (e) {}
         }
 
@@ -467,11 +332,8 @@
         function getFurthestUnlockedIndex() {
             let furthest = 0;
             for (let i = 0; i < puzzles.length; i++) {
-                if (solvedSet.has(puzzles[i].id)) {
-                    furthest = i + 1;
-                } else {
-                    break;
-                }
+                if (solvedSet.has(puzzles[i].id)) furthest = i + 1;
+                else break;
             }
             return Math.min(furthest, Math.max(0, puzzles.length - 1));
         }
@@ -512,13 +374,9 @@
                     + (isCurrent ? " current" : "")
                     + (isLocked ? " locked" : "");
 
-                if (isSolved) {
-                    btn.innerHTML = SVG.checkLg;
-                } else if (isLocked) {
-                    btn.innerHTML = SVG.lock;
-                } else {
-                    btn.innerHTML = SVG.starLg;
-                }
+                if (isSolved) btn.innerHTML = SVG.checkLg;
+                else if (isLocked) btn.innerHTML = SVG.lock;
+                else btn.innerHTML = SVG.starLg;
 
                 btn.addEventListener("click", () => loadPuzzle(i));
 
@@ -634,11 +492,8 @@
         document.getElementById("retryBtn").addEventListener("click", () => loadPuzzle(idx));
 
         document.getElementById("nextPuzzleBtn").addEventListener("click", async () => {
-            if (idx + 1 < puzzles.length) {
-                loadPuzzle(idx + 1);
-            } else {
-                await fetchMoreLevels();
-            }
+            if (idx + 1 < puzzles.length) loadPuzzle(idx + 1);
+            else await fetchMoreLevels();
         });
 
         async function fetchMoreLevels() {
@@ -660,9 +515,7 @@
         document.getElementById("unlockMoreLevelsBtn").addEventListener("click", fetchMoreLevels);
 
         updateXpRibbon();
-        if (puzzles.length) {
-            loadPuzzle(getFurthestUnlockedIndex());
-        }
+        if (puzzles.length) loadPuzzle(getFurthestUnlockedIndex());
     </script>
 </body>
 </html>
