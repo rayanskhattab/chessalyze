@@ -1,1607 +1,624 @@
-import json
-import math
-import os
-import random
-import shutil
-import time
-from concurrent.futures import ThreadPoolExecutor
-from io import StringIO
-
-import chess
-import chess.engine
-import chess.pgn
-import requests
-from flask import Flask, jsonify, redirect, render_template, request, session
-from google import genai
-from google.auth.transport import requests as google_requests
-from google.oauth2 import id_token
-from pydantic import BaseModel
-
-app = Flask(__name__)
-
-# Vercel's /var/task filesystem is read-only; /tmp is writable on serverless functions
-if os.environ.get("VERCEL"):
-    CACHE_DIR = "/tmp/analysis_cache"
-else:
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    CACHE_DIR = os.path.join(BASE_DIR, "analysis_cache")
-os.makedirs(CACHE_DIR, exist_ok=True)
-
-app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
-
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
-
-CHESS_COM_HEADERS = {
-    "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
-}
-
-stockfish_path = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish") or "/usr/games/stockfish"
-engine = None
-if os.path.exists(stockfish_path):
-    try:
-        engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
-        engine.configure({"Hash": 16, "Threads": 1})
-    except Exception as e:
-        print("Local Stockfish unavailable, using cloud engine:", repr(e))
-        engine = None
-
-LICHESS_CLOUD_EVAL_URL = "https://lichess.org/api/cloud-eval"
-eval_session = requests.Session()
-
-PIECE_VALUES = {
-    chess.PAWN: 100,
-    chess.KNIGHT: 320,
-    chess.BISHOP: 330,
-    chess.ROOK: 500,
-    chess.QUEEN: 900,
-    chess.KING: 0,
-}
-
-_GAMES_CACHE = {}
-
-
-class CoachReport(BaseModel):
-    summary: str
-    strengths: list[str]
-    weaknesses: list[str]
-    training_recommendations: list[str]
-    move_explanations: list[str]
-
-
-class ScoutStep(BaseModel):
-    category: str
-    title: str
-    game_number: int
-    move_number: int
-    color: str
-    opponent: str
-    result: str
-    move_san: str
-    why_it_matters: str
-    how_to_improve: str
-
-
-class CurriculumLesson(BaseModel):
-    order: int
-    phase: str
-    title: str
-    habit_key: str
-    habit_goal: str
-    game_number: int
-    move_number: int
-    color: str
-    opponent: str
-    move_san: str
-    core_concept: str
-    lesson_explanation: str
-    action_checklist: list[str]
-    elo_impact: str
-
-
-class ScoutingReport(BaseModel):
-    stage: int
-    overall_summary: str
-    record_summary: str
-    current_rating: int
-    suggested_target_elo: int
-    lessons: list[CurriculumLesson]
-    steps: list[ScoutStep]
-    opening_notes: list[str]
-    recommended_themes: list[str]
-
-
-@app.context_processor
-def inject_google_client_id():
-    return dict(google_client_id=GOOGLE_CLIENT_ID)
-
-
-@app.route("/auth/google", methods=["POST"])
-def auth_google():
-    token = request.json.get("credential")
-    try:
-        idinfo = id_token.verify_oauth2_token(
-            token,
-            google_requests.Request(),
-            GOOGLE_CLIENT_ID
-        )
-        session["user"] = {
-            "id": idinfo["sub"],
-            "name": idinfo.get("name"),
-            "email": idinfo.get("email"),
-            "picture": idinfo.get("picture")
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
+    <title>Ordered Elo Roadmap - Chessalyze</title>
+    <style>
+        .elo-goal-card {
+            max-width: 1120px;
+            margin: 18px auto 0 auto;
+            background: linear-gradient(135deg, #161920, #111318);
+            border: 1px solid #2b313d;
+            border-radius: 14px;
+            padding: 20px 24px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
         }
-        return jsonify({"status": "ok"})
-    except ValueError:
-        return jsonify({"status": "error"}), 401
+        .elo-top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+        .elo-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .elo-input {
+            width: 96px;
+            background: #1e232d;
+            border: 1px solid #64dee9;
+            color: #fff;
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-weight: 700;
+            font-size: 0.95rem;
+        }
+        .elo-bar-track {
+            width: 100%;
+            height: 12px;
+            background: #232834;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .elo-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #64dee9, #22c55e);
+            border-radius: 999px;
+            transition: width 0.4s ease;
+        }
+        .stage-next-banner {
+            display: none;
+            max-width: 1120px;
+            margin: 16px auto 0 auto;
+            background: linear-gradient(135deg, rgba(100, 222, 233, 0.16), rgba(34, 197, 94, 0.14));
+            border: 1px solid #64dee9;
+            border-radius: 14px;
+            padding: 18px 24px;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+        .scout-layout {
+            display: grid;
+            grid-template-columns: minmax(340px, 460px) 1fr;
+            gap: 28px;
+            max-width: 1120px;
+            margin: 22px auto;
+            padding: 0 24px;
+            align-items: start;
+        }
+        @media (max-width: 920px) {
+            .scout-layout { grid-template-columns: 1fr; }
+        }
+        .scout-board-card, .scout-lesson-card {
+            background: #151515;
+            border: 1px solid #2c2c2c;
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+        }
+        #scoutBoard { width: 100%; }
 
+        .ordered-steps-bar {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 640px) {
+            .ordered-steps-bar { grid-template-columns: repeat(2, 1fr); }
+        }
+        .step-node {
+            background: #1b1e25;
+            border: 1px solid #30343f;
+            color: #cbd5e1;
+            border-radius: 10px;
+            padding: 10px;
+            font-weight: 700;
+            font-size: 0.82rem;
+            cursor: pointer;
+            text-align: left;
+            transition: 0.15s ease;
+        }
+        .step-node.active {
+            background: rgba(100, 222, 233, 0.14);
+            border-color: #64dee9;
+            color: #fff;
+        }
+        .step-node.completed {
+            border-color: #22c55e;
+        }
+        .step-node.locked {
+            opacity: 0.55;
+        }
 
-@app.route("/logout")
-def logout():
-    session.pop("user", None)
-    return redirect("/")
+        .lesson-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        .pill-done {
+            background: rgba(34, 197, 94, 0.18);
+            color: #4ade80;
+            border: 1px solid #22c55e;
+        }
+        .pill-active {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fbbf24;
+            border: 1px solid #f59e0b;
+        }
+        .pill-locked {
+            background: rgba(148, 163, 184, 0.15);
+            color: #94a3b8;
+            border: 1px solid #475569;
+        }
 
+        .core-rule-callout {
+            background: rgba(168, 85, 247, 0.12);
+            border: 1px solid rgba(168, 85, 247, 0.45);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin: 12px 0;
+            color: #e9d5ff;
+            font-size: 0.92rem;
+        }
 
-def get_player_profile(username):
-    url = "https://api.chess.com/pub/player/" + username.lower()
-    res = requests.get(url, headers=CHESS_COM_HEADERS, timeout=10)
-    if res.status_code != 200:
-        return None
-    return res.json()
+        .habit-meter-box {
+            background: #1b1e24;
+            border: 1px solid #2e333e;
+            border-radius: 10px;
+            padding: 14px;
+            margin: 14px 0;
+        }
+        .habit-track {
+            width: 100%;
+            height: 9px;
+            background: #282d38;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .habit-fill {
+            height: 100%;
+            background: #64dee9;
+            border-radius: 999px;
+            transition: width 0.35s ease;
+        }
+        .habit-fill.done {
+            background: #22c55e;
+        }
 
+        .checklist-box {
+            margin: 14px 0;
+            padding: 14px;
+            background: rgba(100, 222, 233, 0.06);
+            border-left: 3px solid #64dee9;
+            border-radius: 8px;
+        }
+        .checklist-box li {
+            margin-bottom: 6px;
+            color: #e2e8f0;
+            font-size: 0.92rem;
+        }
 
-def get_recent_games(username):
-    key = username.lower()
-    now = time.time()
-    if key in _GAMES_CACHE and (now - _GAMES_CACHE[key][0]) < 300:
-        return _GAMES_CACHE[key][1]
+        .scout-btn {
+            background: #20232a;
+            color: #fff;
+            border: 1px solid #383e4a;
+            border-radius: 8px;
+            padding: 9px 15px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.88rem;
+            display: inline-block;
+        }
+        .scout-btn:hover { border-color: #64dee9; color: #64dee9; }
+        .scout-btn.primary {
+            background: #64dee9;
+            color: #0d0d0d;
+            border-color: #64dee9;
+            font-weight: 700;
+        }
+        .scout-btn.success {
+            background: #22c55e;
+            color: #052e16;
+            border-color: #22c55e;
+            font-weight: 800;
+        }
+        .sq-highlight {
+            box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.85);
+        }
+    </style>
+</head>
+<body>
 
-    gamesurl = "https://api.chess.com/pub/player/" + key + "/games/archives"
-    gamesresponse = requests.get(gamesurl, headers=CHESS_COM_HEADERS, timeout=10)
-    if gamesresponse.status_code != 200:
-        return None
+    <nav>
+        <a href="/">Home</a>
+        <a href="/games">Games</a>
+        <a href="/scout" class="active">25-Game Scout</a>
+        <a href="/puzzles">Puzzles</a>
+    </nav>
 
-    gamesdata = gamesresponse.json()
-    archives = gamesdata.get("archives", [])
-    reverse_archives = archives[::-1]
-    allgames = []
+    <div class="page-wrapper">
+        <header class="top-header">
+            <div class="brand">
+                <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
+                <h1>Ordered Elo Curriculum · {{ username }}</h1>
+            </div>
+        </header>
 
-    for archive in reverse_archives:
-        archiveresponse = requests.get(archive, headers=CHESS_COM_HEADERS, timeout=10)
-        if archiveresponse.status_code != 200:
-            continue
-        archivedata = archiveresponse.json()
-        monthlygames = archivedata.get("games", [])[::-1]
-        allgames.extend(monthlygames)
-        if len(allgames) >= 30:
-            break
+        <!-- Target Elo Goal Tracker -->
+        <div style="padding: 0 24px;">
+            <div class="elo-goal-card">
+                <div class="elo-top-row">
+                    <div>
+                        <div style="font-size:0.78rem; color:#64dee9; text-transform:uppercase; letter-spacing:0.06em; font-weight:800;" id="stageBadgeLabel">
+                            Stage {{ stage }} Curriculum · {{ report.record_summary }}
+                        </div>
+                        <div style="font-size:1.3rem; font-weight:800; color:#fff; margin-top:2px;">
+                            Current Rating: <span style="color:#64dee9;" id="liveRatingText">{{ live_rating }}</span>
+                            → Goal: <span style="color:#4ade80;" id="goalRatingText">{{ report.suggested_target_elo }}</span>
+                        </div>
+                    </div>
 
-    formatted_games = []
-    for g in allgames[:30]:
-        if not g.get("pgn"):
-            continue
-        is_white = g.get("white", {}).get("username", "").lower() == key
-        player_side = g.get("white", {}) if is_white else g.get("black", {})
-        opponent_side = g.get("black", {}) if is_white else g.get("white", {})
+                    <div class="elo-controls">
+                        <label for="targetEloInput" style="font-size:0.85rem; color:#cbd5e1; font-weight:600;">Target Elo:</label>
+                        <input type="number" id="targetEloInput" class="elo-input" step="50" min="300" max="3200">
+                        <a href="/scout?refresh=1&stage={{ stage }}" class="scout-btn" id="refreshGamesLink">🔄 Check New Games</a>
+                        <a href="/puzzles" class="scout-btn primary">Practice Tactics ▶</a>
+                    </div>
+                </div>
 
-        formatted_games.append({
-            "uuid": g.get("uuid", ""),
-            "time_class": g.get("time_class", "rapid"),
-            "result": player_side.get("result", "unknown"),
-            "opponent": opponent_side.get("username", "Unknown"),
-            "opponent_rating": opponent_side.get("rating", "?"),
-            "pgn": g.get("pgn", "")
-        })
+                <div class="elo-bar-track">
+                    <div class="elo-bar-fill" id="eloProgressFill"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#94a3b8; margin-top:6px;">
+                    <span id="lessonsCompletedSummary">0 / 4 Ordered Lessons Completed</span>
+                    <span id="eloRemainingLabel">Calculating...</span>
+                </div>
+            </div>
 
-    _GAMES_CACHE[key] = (now, formatted_games)
-    return formatted_games
+            <!-- Auto-Appears When All 4 Lessons Are Done & Rating < Target Elo -->
+            <div class="stage-next-banner" id="nextStageBanner">
+                <div>
+                    <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline">
+                        🎉 Stage {{ stage }} Lessons Completed!
+                    </div>
+                    <div style="font-size:0.88rem; color:#cbd5e1; margin-top:3px;" id="nextStageSubtext">
+                        You're still climbing toward your target rating. Generate 4 deeper, next-level lessons from your latest games.
+                    </div>
+                </div>
+                <button type="button" class="scout-btn success" id="generateNextStageBtn">
+                    🚀 Generate Stage {{ stage + 1 }} Lessons
+                </button>
+            </div>
+        </div>
 
+        <div class="scout-layout">
+            <!-- Left: Interactive Lesson Board -->
+            <div class="scout-board-card">
+                <div id="scoutBoard"></div>
+                <div style="margin-top:12px; font-size:0.86rem; color:#94a3b8; text-align:center;" id="boardCaption">
+                    Position from your recent games
+                </div>
+            </div>
 
-def classify_move(cp_loss):
-    if cp_loss == 0:
-        return "Best"
-    elif cp_loss <= 20:
-        return "Excellent"
-    elif cp_loss <= 50:
-        return "Good"
-    elif cp_loss <= 100:
-        return "Inaccuracy"
-    elif cp_loss <= 300:
-        return "Mistake"
-    else:
-        return "Blunder"
+            <!-- Right: Ordered Sequential Lessons (1 -> 2 -> 3 -> 4) -->
+            <div class="scout-lesson-card">
+                <div class="ordered-steps-bar" id="orderedStepsBar"></div>
 
+                <div id="lessonContainer">
+                    <span class="lesson-status-pill pill-active" id="lessonStatusPill">Lesson 1 of 4 · Current Step</span>
+                    <h2 id="lessonTitle" style="margin:4px 0 6px 0; color:#fff;">Loading ordered curriculum...</h2>
+                    <p id="lessonMeta" style="margin:0 0 10px 0; color:#94a3b8; font-size:0.9rem;"></p>
 
-@app.route("/", methods=["GET", "POST"])
-def home():
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        if username:
-            session["chess_username"] = username
-            return redirect("/")
+                    <div class="core-rule-callout" id="coreConceptBox">
+                        <strong>Core Rule:</strong> <span id="coreConceptText"></span>
+                    </div>
 
-    username = session.get("chess_username")
-    if not username:
-        return render_template("index.html", username=None)
+                    <p id="lessonExplanation" style="color:#e2e8f0; line-height:1.58; font-size:0.95rem;"></p>
 
-    profile = get_player_profile(username)
-    games = get_recent_games(username)
+                    <div class="habit-meter-box">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <strong style="color:#fff; font-size:0.9rem;" id="habitGoalText">Habit Goal</strong>
+                            <span style="font-size:0.84rem; font-weight:700; color:#64dee9;" id="habitCountText">0 / 6 games</span>
+                        </div>
+                        <div class="habit-track">
+                            <div class="habit-fill" id="habitFillBar"></div>
+                        </div>
+                    </div>
 
-    if profile is None or games is None:
-        session.pop("chess_username", None)
-        return render_template("index.html", username=None)
+                    <div class="checklist-box">
+                        <div style="font-weight:700; color:#64dee9; font-size:0.86rem; margin-bottom:8px; text-transform:uppercase;">
+                            Step-by-Step Action Checklist
+                        </div>
+                        <ul id="actionChecklist" style="margin:0; padding-left:18px;"></ul>
+                    </div>
 
-    return render_template(
-        "index.html",
-        username=username,
-        avatar=profile.get("avatar", "/static/chessalyzelogo.png"),
-        title=profile.get("title"),
-        location=profile.get("location", "Location not listed"),
-        followers=profile.get("followers", 0),
-        games=games
-    )
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
+                        <span style="font-size:0.85rem; color:#4ade80; font-weight:600;" id="eloImpactText"></span>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" class="scout-btn" id="toggleCompleteBtn">✓ Complete Lesson</button>
+                            <button type="button" class="scout-btn primary" id="nextLessonBtn">Next Lesson ▶</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
+    <script id="scout-data" type="application/json">{{ report | tojson }}</script>
+    <script id="scout-meta" type="application/json">{"username": "{{ username }}", "liveRating": {{ live_rating }}, "stage": {{ stage }}}</script>
 
-@app.route("/games", methods=["GET", "POST"])
-def games_list():
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        if username:
-            session["chess_username"] = username
-            return redirect("/games")
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script>
+        if (typeof Chess === "undefined") {
+            document.write('<script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"><\/script>');
+        }
+    </script>
+    <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
-    username = session.get("chess_username")
-    if not username:
-        return render_template("games.html", username=None, games=[])
+    <script>
+        let report = JSON.parse(document.getElementById("scout-data").textContent || "{}");
+        const meta = JSON.parse(document.getElementById("scout-meta").textContent || '{"username":"player","liveRating":1000,"stage":1}');
+        let currentStage = report.stage || meta.stage || 1;
+        let liveRating = meta.liveRating;
+        let lessons = report.lessons || [];
 
-    games = get_recent_games(username)
-    if games is None:
-        session.pop("chess_username", None)
-        return render_template("games.html", username=None, games=[])
+        const userKey = "chessalyze_ordered_elo_plan_" + meta.username.toLowerCase();
+        let savedState = {};
+        try {
+            savedState = JSON.parse(localStorage.getItem(userKey) || "{}");
+        } catch (e) {}
 
-    return render_template("games.html", username=username, games=games)
+        const startRating = savedState.startRating || report.current_rating || liveRating;
+        let targetRating = savedState.targetRating || report.suggested_target_elo || (liveRating + 100);
+        let completedByStage = savedState.completedByStage || {};
+        let completedTitles = new Set(savedState.completedTitles || []);
 
+        function getStageCompletedSet() {
+            return new Set(completedByStage[String(currentStage)] || []);
+        }
 
-@app.route("/switch-player", methods=["POST"])
-def switch_player():
-    session.pop("chess_username", None)
-    return redirect(request.referrer or "/")
+        function saveState(stageSet) {
+            completedByStage[String(currentStage)] = Array.from(stageSet);
+            try {
+                localStorage.setItem(userKey, JSON.stringify({
+                    startRating: startRating,
+                    targetRating: targetRating,
+                    completedByStage: completedByStage,
+                    completedTitles: Array.from(completedTitles)
+                }));
+            } catch (e) {}
+        }
 
+        function isLessonCompleted(lesson, idx) {
+            const stageSet = getStageCompletedSet();
+            const autoDone = lesson.habit_progress && lesson.habit_progress.completed;
+            return Boolean(autoDone || stageSet.has(idx));
+        }
 
-def quick_static_eval_white_cp(board):
-    if board.is_checkmate():
-        return -1000 if board.turn == chess.WHITE else 1000
-    if board.is_stalemate() or board.is_insufficient_material():
-        return 0
+        function isLessonUnlocked(idx) {
+            if (idx === 0) return true;
+            return isLessonCompleted(lessons[idx - 1], idx - 1);
+        }
 
-    score = 0
-    for sq, piece in board.piece_map().items():
-        val = PIECE_VALUES.get(piece.piece_type, 0)
-        file_idx = chess.square_file(sq)
-        rank_idx = chess.square_rank(sq)
-        center_bonus = 10 if (2 <= file_idx <= 5 and 2 <= rank_idx <= 5) else 0
-        if piece.color == chess.WHITE:
-            score += val + center_bonus
-        else:
-            score -= val + center_bonus
-    return score
+        function updateEloAndStageBanner() {
+            document.getElementById("stageBadgeLabel").textContent =
+                `Stage ${currentStage} Ordered Plan · ${report.record_summary || ""}`;
+            document.getElementById("liveRatingText").textContent = liveRating;
+            document.getElementById("goalRatingText").textContent = targetRating;
+            document.getElementById("targetEloInput").value = targetRating;
+            document.getElementById("refreshGamesLink").href = `/scout?refresh=1&stage=${currentStage}&target_elo=${targetRating}`;
 
+            const span = Math.max(50, targetRating - startRating);
+            const gained = Math.max(0, liveRating - startRating);
+            const pct = liveRating >= targetRating ? 100 : Math.min(95, Math.round((gained / span) * 100));
 
-def fetch_fast_cloud_eval(fen):
-    board = chess.Board(fen)
-    try:
-        res = eval_session.get(
-            LICHESS_CLOUD_EVAL_URL,
-            params={"fen": fen, "multiPv": 1},
-            headers={"Accept": "application/json"},
-            timeout=1.5
-        )
-        if res.status_code == 200:
-            data = res.json()
-            pvs = data.get("pvs", [])
-            if pvs:
-                top_pv = pvs[0]
-                if "mate" in top_pv:
-                    mate_val = top_pv["mate"]
-                    white_cp = 1000 if mate_val > 0 else -1000
-                else:
-                    white_cp = int(top_pv.get("cp", 0))
-                moves_uci = top_pv.get("moves", "").split()[:4]
-                return {
-                    "white_cp": white_cp,
-                    "continuationArr": moves_uci,
-                    "move": moves_uci[0] if moves_uci else None,
+            document.getElementById("eloProgressFill").style.width = pct + "%";
+            const gap = targetRating - liveRating;
+            document.getElementById("eloRemainingLabel").textContent = gap <= 0
+                ? "🎉 Target Elo Reached! Raise your goal to keep climbing."
+                : `${gap} Elo points remaining to reach ${targetRating}`;
+
+            const doneCount = lessons.filter((l, i) => isLessonCompleted(l, i)).length;
+            document.getElementById("lessonsCompletedSummary").textContent =
+                `Stage ${currentStage}: ${doneCount} / ${lessons.length} Ordered Lessons Completed`;
+
+            const bannerEl = document.getElementById("nextStageBanner");
+            if (lessons.length > 0 && doneCount === lessons.length && liveRating < targetRating) {
+                bannerEl.style.display = "flex";
+                document.getElementById("nextStageHeadline").textContent =
+                    `🎉 All ${lessons.length} Lessons in Stage ${currentStage} Completed!`;
+                document.getElementById("nextStageSubtext").textContent =
+                    `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Generate Stage ${currentStage + 1} with 4 deeper lessons to close the gap.`;
+                document.getElementById("generateNextStageBtn").textContent =
+                    `🚀 Generate Stage ${currentStage + 1} Lessons`;
+            } else {
+                bannerEl.style.display = "none";
+            }
+        }
+
+        let currentLessonIdx = 0;
+        let board = null;
+
+        function renderOrderedSteps() {
+            const barEl = document.getElementById("orderedStepsBar");
+            barEl.innerHTML = "";
+
+            lessons.forEach((lesson, idx) => {
+                const done = isLessonCompleted(lesson, idx);
+                const unlocked = isLessonUnlocked(idx);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "step-node"
+                    + (idx === currentLessonIdx ? " active" : "")
+                    + (done ? " completed" : "")
+                    + (!unlocked ? " locked" : "");
+
+                const badge = done ? "✅" : (unlocked ? `Step ${idx + 1}` : `🔒 Step ${idx + 1}`);
+                btn.innerHTML = `
+                    <div style="font-size:0.74rem; color:${done ? '#4ade80' : '#64dee9'};">${badge} · ${lesson.phase}</div>
+                    <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${lesson.title}</div>
+                `;
+                btn.addEventListener("click", () => selectLesson(idx));
+                barEl.appendChild(btn);
+            });
+        }
+
+        function highlightSquares(fromSq, toSq) {
+            document.querySelectorAll("#scoutBoard [class*='square-']").forEach(sq => sq.classList.remove("sq-highlight"));
+            if (fromSq) {
+                const f = document.querySelector(`#scoutBoard .square-${fromSq}`);
+                if (f) f.classList.add("sq-highlight");
+            }
+            if (toSq) {
+                const t = document.querySelector(`#scoutBoard .square-${toSq}`);
+                if (t) t.classList.add("sq-highlight");
+            }
+        }
+
+        function selectLesson(idx) {
+            if (!lessons.length) return;
+            currentLessonIdx = idx;
+            const lesson = lessons[idx];
+            const done = isLessonCompleted(lesson, idx);
+            const unlocked = isLessonUnlocked(idx);
+
+            renderOrderedSteps();
+            updateEloAndStageBanner();
+
+            const pill = document.getElementById("lessonStatusPill");
+            if (done) {
+                pill.className = "lesson-status-pill pill-done";
+                pill.textContent = `✅ Lesson ${idx + 1} of ${lessons.length} · Completed`;
+            } else if (unlocked) {
+                pill.className = "lesson-status-pill pill-active";
+                pill.textContent = `🎯 Lesson ${idx + 1} of ${lessons.length} · Current Step`;
+            } else {
+                pill.className = "lesson-status-pill pill-locked";
+                pill.textContent = `🔒 Lesson ${idx + 1} of ${lessons.length} · Complete Lesson ${idx} First (Previewing)`;
+            }
+
+            document.getElementById("lessonTitle").textContent = `${idx + 1}. ${lesson.phase}: ${lesson.title}`;
+            document.getElementById("lessonMeta").textContent =
+                `Game #${lesson.game_number} vs ${lesson.opponent} · Move ${lesson.move_number} (${lesson.color} played ${lesson.move_san})`;
+            document.getElementById("coreConceptText").textContent = lesson.core_concept || lesson.habit_goal;
+            document.getElementById("lessonExplanation").textContent = lesson.lesson_explanation;
+
+            const hp = lesson.habit_progress || { count: 0, total: 10, target: 6, completed: false };
+            const effectiveCount = done ? Math.max(hp.count, hp.target) : hp.count;
+            const habitPct = Math.min(100, Math.round((effectiveCount / Math.max(1, hp.target)) * 100));
+
+            document.getElementById("habitGoalText").textContent = lesson.habit_goal;
+            document.getElementById("habitCountText").textContent = `${effectiveCount} / ${hp.target} recent games`;
+            const fillEl = document.getElementById("habitFillBar");
+            fillEl.style.width = habitPct + "%";
+            fillEl.className = "habit-fill" + (done ? " done" : "");
+
+            const listEl = document.getElementById("actionChecklist");
+            listEl.innerHTML = "";
+            (lesson.action_checklist || []).forEach(item => {
+                const li = document.createElement("li");
+                li.textContent = item;
+                listEl.appendChild(li);
+            });
+
+            document.getElementById("eloImpactText").textContent = lesson.elo_impact || "+25–40 Elo Impact";
+            document.getElementById("toggleCompleteBtn").textContent = done ? "↺ Mark Incomplete" : "✓ Complete Lesson";
+            document.getElementById("boardCaption").textContent =
+                `Game #${lesson.game_number} vs ${lesson.opponent} — Move ${lesson.move_number}: ${lesson.move_san}`;
+
+            const fen = lesson.fen || "start";
+            if (!board) {
+                board = Chessboard("scoutBoard", {
+                    position: fen,
+                    orientation: lesson.orientation || "white",
+                    draggable: false,
+                    pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
+                });
+                window.addEventListener("resize", () => board && board.resize());
+            } else {
+                board.orientation(lesson.orientation || "white");
+                board.position(fen, false);
+                board.resize();
+            }
+            highlightSquares(lesson.from, lesson.to);
+        }
+
+        document.getElementById("targetEloInput").addEventListener("change", (e) => {
+            const val = parseInt(e.target.value, 10);
+            if (val && val >= 300 && val <= 3200) {
+                targetRating = val;
+                saveState(getStageCompletedSet());
+                updateEloAndStageBanner();
+            }
+        });
+
+        document.getElementById("toggleCompleteBtn").addEventListener("click", () => {
+            const stageSet = getStageCompletedSet();
+            const lesson = lessons[currentLessonIdx];
+            if (stageSet.has(currentLessonIdx)) {
+                stageSet.delete(currentLessonIdx);
+            } else {
+                stageSet.add(currentLessonIdx);
+                if (lesson && lesson.title) completedTitles.add(lesson.title);
+            }
+            saveState(stageSet);
+
+            const nextIncomplete = lessons.findIndex((l, i) => i > currentLessonIdx && !isLessonCompleted(l, i));
+            if (nextIncomplete !== -1 && stageSet.has(currentLessonIdx)) {
+                selectLesson(nextIncomplete);
+            } else {
+                selectLesson(currentLessonIdx);
+            }
+        });
+
+        document.getElementById("nextLessonBtn").addEventListener("click", () => {
+            if (lessons.length) {
+                selectLesson((currentLessonIdx + 1) % lessons.length);
+            }
+        });
+
+        document.getElementById("generateNextStageBtn").addEventListener("click", async () => {
+            const btn = document.getElementById("generateNextStageBtn");
+            btn.disabled = true;
+            btn.textContent = `⏳ Building Stage ${currentStage + 1} Curriculum...`;
+
+            lessons.forEach(l => { if (l.title) completedTitles.add(l.title); });
+            saveState(getStageCompletedSet());
+
+            try {
+                const res = await fetch("/api/scout/next-stage", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        next_stage: currentStage + 1,
+                        target_elo: targetRating,
+                        previous_titles: Array.from(completedTitles)
+                    })
+                });
+                const data = await res.json();
+                if (data.report && data.report.lessons && data.report.lessons.length > 0) {
+                    currentStage = data.stage;
+                    liveRating = data.live_rating || liveRating;
+                    report = data.report;
+                    lessons = report.lessons;
+                    selectLesson(0);
+                } else {
+                    btn.textContent = "⚠️ Could not generate next stage — try again";
                 }
-    except Exception:
-        pass
-
-    best_move = None
-    best_white_cp = -99999 if board.turn == chess.WHITE else 99999
-
-    for move in board.legal_moves:
-        board.push(move)
-        if board.is_checkmate():
-            board.pop()
-            best_move = move
-            best_white_cp = 1000 if board.turn == chess.WHITE else -1000
-            break
-        cp = quick_static_eval_white_cp(board)
-        if board.is_attacked_by(board.turn, move.to_square):
-            moved_piece = board.piece_at(move.to_square)
-            if moved_piece:
-                penalty = PIECE_VALUES.get(moved_piece.piece_type, 0) // 2
-                cp += penalty if board.turn == chess.WHITE else -penalty
-        board.pop()
-
-        if board.turn == chess.WHITE and cp > best_white_cp:
-            best_white_cp = cp
-            best_move = move
-        elif board.turn == chess.BLACK and cp < best_white_cp:
-            best_white_cp = cp
-            best_move = move
-
-    if best_move is None:
-        best_white_cp = quick_static_eval_white_cp(board)
-
-    return {
-        "white_cp": best_white_cp,
-        "continuationArr": [best_move.uci()] if best_move else [],
-        "move": best_move.uci() if best_move else None,
-    }
-
-
-def analyze_game(pgn):
-    game = chess.pgn.read_game(StringIO(pgn))
-    board = game.board()
-    moves = list(game.mainline_moves())
-
-    if engine is not None:
-        positions = []
-        for move in moves:
-            info = engine.analyse(board, chess.engine.Limit(time=0.015))
-            pv_moves = info.get("pv", [])
-            best_move = pv_moves[0]
-
-            pv_board = board.copy()
-            best_line = []
-            for pv_m in pv_moves[:4]:
-                pv_san = pv_board.san(pv_m)
-                pv_from = chess.square_name(pv_m.from_square)
-                pv_to = chess.square_name(pv_m.to_square)
-                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
-                pv_num = pv_board.fullmove_number
-                pv_board.push(pv_m)
-                best_line.append({
-                    "move_number": pv_num,
-                    "color": pv_color,
-                    "move": pv_san,
-                    "fen": pv_board.fen(),
-                    "from": pv_from,
-                    "to": pv_to,
-                })
-
-            positions.append({
-                "fen": board.fen(),
-                "turn": board.turn,
-                "san": board.san(move),
-                "best_san": board.san(best_move),
-                "best_line": best_line,
-                "best_score": info["score"].pov(board.turn).score(mate_score=1000),
-                "white_score": info["score"].white().score(mate_score=1000),
-                "from": chess.square_name(move.from_square),
-                "to": chess.square_name(move.to_square),
-            })
-            board.push(move)
-
-        final_info = engine.analyse(board, chess.engine.Limit(time=0.015))
-        final_white_score = final_info["score"].white().score(mate_score=1000)
-
-        analysis = []
-        for i, pos in enumerate(positions):
-            move_number = i // 2 + 1
-            color = "White" if pos["turn"] == chess.WHITE else "Black"
-            after_white_score = (
-                positions[i + 1]["white_score"]
-                if i + 1 < len(positions)
-                else final_white_score
-            )
-            played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
-            cp_loss = max(pos["best_score"] - played_score, 0)
-            after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
-
-            analysis.append({
-                "move_number": move_number,
-                "color": color,
-                "move": pos["san"],
-                "best_move": pos["best_san"],
-                "best_line": pos["best_line"],
-                "best_score": pos["best_score"],
-                "played_score": played_score,
-                "cp_loss": cp_loss,
-                "classification": classify_move(cp_loss),
-                "fen": after_fen,
-                "evaluation": after_white_score / 100,
-                "from": pos["from"],
-                "to": pos["to"],
-            })
-        return analysis
-
-    fens = [board.fen()]
-    step_meta = []
-    for move in moves:
-        step_meta.append({
-            "fen": board.fen(),
-            "turn": board.turn,
-            "san": board.san(move),
-            "from": chess.square_name(move.from_square),
-            "to": chess.square_name(move.to_square),
-        })
-        board.push(move)
-        fens.append(board.fen())
-
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        eval_results = list(pool.map(fetch_fast_cloud_eval, fens))
-
-    analysis = []
-    for i, pos in enumerate(step_meta):
-        before_data = eval_results[i]
-        after_data = eval_results[i + 1]
-
-        before_white_cp = before_data["white_cp"]
-        after_white_cp = after_data["white_cp"]
-
-        best_score = before_white_cp if pos["turn"] == chess.WHITE else -before_white_cp
-        played_score = after_white_cp if pos["turn"] == chess.WHITE else -after_white_cp
-        cp_loss = max(best_score - played_score, 0)
-
-        pv_uci = before_data.get("continuationArr", [])[:4]
-        pv_board = chess.Board(pos["fen"])
-        best_line = []
-        for uci_str in pv_uci:
-            try:
-                pv_m = chess.Move.from_uci(uci_str)
-                if pv_m not in pv_board.legal_moves:
-                    break
-                pv_san = pv_board.san(pv_m)
-                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
-                pv_num = pv_board.fullmove_number
-                pv_board.push(pv_m)
-                best_line.append({
-                    "move_number": pv_num,
-                    "color": pv_color,
-                    "move": pv_san,
-                    "fen": pv_board.fen(),
-                    "from": uci_str[:2],
-                    "to": uci_str[2:4],
-                })
-            except Exception:
-                break
-
-        best_san = best_line[0]["move"] if best_line else pos["san"]
-
-        analysis.append({
-            "move_number": i // 2 + 1,
-            "color": "White" if pos["turn"] == chess.WHITE else "Black",
-            "move": pos["san"],
-            "best_move": best_san,
-            "best_line": best_line,
-            "best_score": best_score,
-            "played_score": played_score,
-            "cp_loss": cp_loss,
-            "classification": classify_move(cp_loss),
-            "fen": fens[i + 1],
-            "evaluation": after_white_cp / 100.0,
-            "from": pos["from"],
-            "to": pos["to"],
-        })
-
-    return analysis
-
-
-def cp_to_win_percent(cp):
-    clamped = max(-1000, min(1000, cp))
-    return 50.0 + 50.0 * (2.0 / (1.0 + math.exp(-0.00368208 * clamped)) - 1.0)
-
-
-def move_win_accuracy(win_before, win_after):
-    win_loss = max(0.0, win_before - win_after)
-    if win_loss == 0:
-        return 100.0
-    raw = 103.1668 * math.exp(-0.04354 * win_loss) - 3.1669
-    return max(0.0, min(100.0, raw))
-
-
-def compute_player_accuracy(player_moves):
-    if not player_moves:
-        return 0.0
-
-    move_scores = []
-    for m in player_moves:
-        win_before = cp_to_win_percent(m["best_score"])
-        win_after = cp_to_win_percent(m["played_score"])
-        move_scores.append(move_win_accuracy(win_before, win_after))
-
-    arithmetic_mean = sum(move_scores) / len(move_scores)
-    harmonic_mean = len(move_scores) / sum(1.0 / max(s, 1.0) for s in move_scores)
-    blended = (arithmetic_mean + harmonic_mean) / 2.0
-    return round(max(0.0, min(100.0, blended)), 1)
-
-
-def extract_pgn_context(pgn, username):
-    game = chess.pgn.read_game(StringIO(pgn))
-    headers = game.headers if game else {}
-
-    white_name = headers.get("White", "White")
-    black_name = headers.get("Black", "Black")
-    result = headers.get("Result", "*")
-    termination = headers.get("Termination", "")
-
-    if username and black_name.lower() == username.lower():
-        player_color = "Black"
-        opponent_name = white_name
-    else:
-        player_color = "White"
-        opponent_name = black_name
-
-    if result == "1-0":
-        winner_text = "White (" + white_name + ") won"
-    elif result == "0-1":
-        winner_text = "Black (" + black_name + ") won"
-    elif result == "1/2-1/2":
-        winner_text = "Game ended in a draw"
-    else:
-        winner_text = "Result unknown"
-
-    if termination:
-        winner_text += " (" + termination + ")"
-
-    return {
-        "player_color": player_color,
-        "player_name": username or (white_name if player_color == "White" else black_name),
-        "opponent_name": opponent_name,
-        "white_name": white_name,
-        "black_name": black_name,
-        "result": result,
-        "winner_text": winner_text,
-    }
-
-
-def generate_coach_report(analysis, stats, accuracy, game_meta):
-    compact_moves = []
-    for i, m in enumerate(analysis):
-        entry = (
-            str(i + 1) + "." + m["move"]
-            + "(" + m["classification"]
-            + ",best:" + m["best_move"]
-            + ",eval:" + f"{m['evaluation']:+.1f}" + ")"
-        )
-        compact_moves.append(entry)
-
-    prompt = (
-        "You are a sharp chess coach reviewing a game for "
-        + game_meta["player_name"] + " (playing as " + game_meta["player_color"] + ").\n"
-        + "Opponent: " + game_meta["opponent_name"] + ".\n"
-        + "Outcome: " + game_meta["winner_text"] + ".\n"
-        + game_meta["player_color"] + " Accuracy: " + str(accuracy) + "%. "
-        + game_meta["player_color"] + " Move Stats: " + str(stats) + ".\n"
-        + "Moves (" + str(len(analysis)) + " total): " + " ".join(compact_moves) + "\n\n"
-        + "Address the coaching report directly to " + game_meta["player_name"]
-        + " (" + game_meta["player_color"] + "), keeping the actual game outcome in mind.\n"
-        + "Return JSON:\n"
-        + "- summary: 2-sentence game overview mentioning who won and how " + game_meta["player_color"] + " played.\n"
-        + "- strengths: 3 short bullet points for " + game_meta["player_color"] + ".\n"
-        + "- weaknesses: 3 short bullet points for " + game_meta["player_color"] + ".\n"
-        + "- training_recommendations: 3 short drills.\n"
-        + "- move_explanations: EXACTLY " + str(len(analysis))
-        + " ultra-concise coaching notes (max 12 words each) in exact order for both sides' moves."
-    )
-
-    fallback_models = [
-        "gemini-2.5-flash-lite",
-        "gemini-3.5-flash-lite",
-        "gemini-2.5-flash",
-    ]
-
-    for model_name in fallback_models:
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": CoachReport,
-                },
-            )
-            data = json.loads(response.text)
-            data["ai_available"] = True
-            return data
-        except Exception as e:
-            print("GEMINI ERROR (" + model_name + "):", repr(e))
-
-    return {
-        "ai_available": False,
-        "summary": "The AI coach is temporarily busy. Engine analysis is loaded below.",
-        "strengths": [],
-        "weaknesses": [],
-        "training_recommendations": [],
-        "move_explanations": []
-    }
-
-
-def build_25_game_digest(games, username):
-    digest_lines = []
-    wins = losses = draws = 0
-
-    for idx, g in enumerate(games[:25], start=1):
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-        headers = game.headers if game else {}
-
-        white_name = headers.get("White", "White")
-        black_name = headers.get("Black", "Black")
-        is_white = white_name.lower() == username.lower()
-        color = "White" if is_white else "Black"
-        opponent = black_name if is_white else white_name
-        opp_rating = headers.get("BlackElo" if is_white else "WhiteElo", g.get("opponent_rating", "?"))
-        result_code = headers.get("Result", "*")
-        termination = headers.get("Termination", g.get("result", ""))
-        eco = headers.get("ECO", "")
-        opening_url = headers.get("ECOUrl", "")
-        opening_name = opening_url.split("/")[-1].replace("-", " ") if opening_url else eco
-
-        if (is_white and result_code == "1-0") or (not is_white and result_code == "0-1"):
-            outcome = "WIN"
-            wins += 1
-        elif result_code == "1/2-1/2":
-            outcome = "DRAW"
-            draws += 1
-        else:
-            outcome = "LOSS"
-            losses += 1
-
-        move_tokens = []
-        if game:
-            board = game.board()
-            for ply, m in enumerate(game.mainline_moves()):
-                if ply >= 60:
-                    move_tokens.append("...")
-                    break
-                if ply % 2 == 0:
-                    move_tokens.append(str(ply // 2 + 1) + "." + board.san(m))
-                else:
-                    move_tokens.append(board.san(m))
-                board.push(m)
-
-        line = (
-            "Game #" + str(idx) + ": " + username + " (" + color + ") vs "
-            + opponent + " (" + str(opp_rating) + ") | " + outcome
-            + " (" + termination + ") | Opening: " + opening_name
-            + "\nMoves: " + " ".join(move_tokens)
-        )
-        digest_lines.append(line)
-
-    record_str = f"{wins}W - {losses}L - {draws}D across {len(digest_lines)} games"
-    return "\n\n".join(digest_lines), record_str
-
-
-def enrich_scout_steps_with_boards(steps, games, username):
-    enriched = []
-    for step in steps:
-        idx = step.get("game_number", 1) - 1
-        if idx < 0 or idx >= len(games):
-            idx = 0
-
-        g = games[idx]
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-
-        fen = chess.STARTING_FEN
-        from_sq = ""
-        to_sq = ""
-        orientation = "white"
-
-        if game:
-            headers = game.headers
-            black_name = headers.get("Black", "")
-            if username and black_name.lower() == username.lower():
-                orientation = "black"
-
-            target_move_num = max(1, step.get("move_number", 1))
-            target_color = chess.WHITE if step.get("color", "White").lower() == "white" else chess.BLACK
-
-            board = game.board()
-            for m in game.mainline_moves():
-                cur_num = board.fullmove_number
-                cur_turn = board.turn
-                f_sq = chess.square_name(m.from_square)
-                t_sq = chess.square_name(m.to_square)
-                board.push(m)
-                fen = board.fen()
-                from_sq = f_sq
-                to_sq = t_sq
-                if cur_num == target_move_num and cur_turn == target_color:
-                    break
-
-        step_copy = dict(step)
-        step_copy["fen"] = fen
-        step_copy["from"] = from_sq
-        step_copy["to"] = to_sq
-        step_copy["orientation"] = orientation
-        enriched.append(step_copy)
-
-    return enriched
-
-
-def extract_latest_rating(games, username):
-    for g in games:
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-        if not game:
-            continue
-        is_white = game.headers.get("White", "").lower() == username.lower()
-        elo_str = game.headers.get("WhiteElo" if is_white else "BlackElo", "")
-        if elo_str.isdigit():
-            return int(elo_str)
-    return 1000
-
-
-def evaluate_player_habits(games, username, stage=1):
-    """Checks the player's last 10 games for concrete habits; higher stages raise consistency targets."""
-    recent = games[:10]
-    if not recent:
-        return {}
-
-    early_castle_games = 0
-    fast_dev_games = 0
-    clean_games = 0
-    central_games = 0
-    active_rook_games = 0
-    endgame_king_games = 0
-
-    for g in recent:
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-        if not game:
-            continue
-
-        is_white = game.headers.get("White", "").lower() == username.lower()
-        player_color = chess.WHITE if is_white else chess.BLACK
-        board = game.board()
-
-        castled_by_10 = False
-        minors_developed_by_10 = 0
-        central_pawns_by_8 = 0
-        rook_on_open_or_7th = False
-        king_centralized_endgame = False
-
-        for ply, move in enumerate(game.mainline_moves()):
-            fullmove = board.fullmove_number
-            if board.turn == player_color:
-                if fullmove <= 10 and board.is_castling(move):
-                    castled_by_10 = True
-                piece = board.piece_at(move.from_square)
-                if piece and fullmove <= 10 and piece.piece_type in (chess.KNIGHT, chess.BISHOP):
-                    minors_developed_by_10 += 1
-                if piece and fullmove <= 8 and piece.piece_type == chess.PAWN and move.to_square in (
-                    chess.D4, chess.E4, chess.D5, chess.E5, chess.C4, chess.C5
-                ):
-                    central_pawns_by_8 += 1
-                if piece and piece.piece_type == chess.ROOK and chess.square_file(move.to_square) in (2, 3, 4, 5):
-                    rook_on_open_or_7th = True
-                if len(board.piece_map()) <= 12 and piece and piece.piece_type == chess.KING:
-                    if 2 <= chess.square_file(move.to_square) <= 5 and 2 <= chess.square_rank(move.to_square) <= 5:
-                        king_centralized_endgame = True
-            board.push(move)
-
-        res = g.get("result", "")
-        if res == "win":
-            clean_games += 1
-        if castled_by_10:
-            early_castle_games += 1
-        if minors_developed_by_10 >= 3:
-            fast_dev_games += 1
-        if central_pawns_by_8 >= 1:
-            central_games += 1
-        if rook_on_open_or_7th:
-            active_rook_games += 1
-        if king_centralized_endgame or res == "win":
-            endgame_king_games += 1
-
-    total = max(1, len(recent))
-    bonus = min(2, max(0, stage - 1))
-    return {
-        "early_castling": {"count": early_castle_games, "total": total, "target": min(9, 6 + bonus), "completed": early_castle_games >= min(9, 6 + bonus)},
-        "develop_minors": {"count": fast_dev_games, "total": total, "target": min(9, 6 + bonus), "completed": fast_dev_games >= min(9, 6 + bonus)},
-        "central_control": {"count": central_games, "total": total, "target": min(9, 7 + bonus), "completed": central_games >= min(9, 7 + bonus)},
-        "rook_activity": {"count": active_rook_games, "total": total, "target": min(9, 6 + bonus), "completed": active_rook_games >= min(9, 6 + bonus)},
-        "endgame_king_activity": {"count": endgame_king_games, "total": total, "target": min(8, 5 + bonus), "completed": endgame_king_games >= min(8, 5 + bonus)},
-        "low_blunders": {"count": clean_games, "total": total, "target": min(8, 5 + bonus), "completed": clean_games >= min(8, 5 + bonus)},
-    }
-
-
-def generate_scouting_report(username, games, stage=1, target_elo=None, previous_titles=None):
-    digest_text, record_str = build_25_game_digest(games, username)
-    current_rating = extract_latest_rating(games, username)
-    suggested_target = target_elo if target_elo else (((current_rating // 100) + 1) * 100)
-
-    stage_focus = {
-        1: "Stage 1 (Foundations): Eliminate early opening blunders, develop pieces rapidly, castle safely, and convert winning endgames.",
-        2: "Stage 2 (Intermediate Mastery): Build pawn breaks, seize open files with rooks, punish passive opponents, and master king-and-pawn opposition.",
-        3: "Stage 3 (Advanced Climbing): Deeper calculation, prophylactic moves, piece coordination, and clinical endgame technique."
-    }.get(stage, f"Stage {stage} (High-Rating Refinement): Deeper strategic planning, prophylaxis, and razor-sharp tactical conversion.")
-
-    avoid_note = ""
-    if previous_titles:
-        avoid_note = (
-            "IMPORTANT: The player ALREADY completed these prior lessons: "
-            + ", ".join(previous_titles)
-            + ". Generate 4 BRAND-NEW, deeper lessons with different concepts and different game examples!\n"
-        )
-
-    prompt = (
-        "You are an elite chess coach building Stage " + str(stage) + " of an ordered, step-by-step Elo-climbing curriculum for "
-        + username + " (Current Rating: " + str(current_rating)
-        + ", Target Elo Goal: " + str(suggested_target) + ").\n"
-        + "Stage Focus: " + stage_focus + "\n"
-        + avoid_note
-        + "Overall Record: " + record_str + ".\n\n"
-        + "Review the 25 games below and create:\n"
-        + "1) 'lessons': EXACTLY 4 ORDERED lessons in strict progression order:\n"
-        + "   - order=1, phase='Opening'\n"
-        + "   - order=2, phase='Tactics'\n"
-        + "   - order=3, phase='Middlegame'\n"
-        + "   - order=4, phase='Endgame'\n"
-        + "   Each lesson MUST:\n"
-        + "   - Point to a real Game # (1 to " + str(len(games)) + "), exact move_number, color, opponent, and move_san from the games below.\n"
-        + "   - Pick the matching habit_key from ['early_castling', 'develop_minors', 'central_control', 'rook_activity', 'endgame_king_activity', 'low_blunders'].\n"
-        + "   - State a measurable 'habit_goal' (e.g., 'Castle before move 10 in at least 6 of your next 10 games').\n"
-        + "   - Give a concise 'core_concept' (1 sentence rule to memorize), a rich 3-sentence 'lesson_explanation' teaching WHY the move/plan works, 3 concrete 'action_checklist' rules, and an 'elo_impact' estimate.\n"
-        + "2) 'steps': 4 pivotal game highlights (2 Strengths, 2 Weaknesses) with exact Game #, move_number, color, and move_san.\n"
-        + "3) 'opening_notes': 3 short takeaways about " + username + "'s White and Black openings.\n"
-        + "4) 'recommended_themes': 3 tactical themes from ['Fork', 'Pin', 'Discovered Attack', 'Back-Rank Mate', 'Hanging Piece', 'Endgame'].\n\n"
-        + digest_text
-    )
-
-    fallback_models = [
-        "gemini-2.5-flash-lite",
-        "gemini-3.5-flash-lite",
-        "gemini-2.5-flash",
-    ]
-
-    for model_name in fallback_models:
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": ScoutingReport,
-                },
-            )
-            data = json.loads(response.text)
-            data["stage"] = stage
-            data["current_rating"] = current_rating
-            data["suggested_target_elo"] = suggested_target
-            raw_lessons = sorted(data.get("lessons", []), key=lambda x: x.get("order", 99))
-            for idx_l, l in enumerate(raw_lessons, start=1):
-                l["order"] = idx_l
-            data["lessons"] = enrich_scout_steps_with_boards(raw_lessons, games, username)
-            data["steps"] = enrich_scout_steps_with_boards(data.get("steps", []), games, username)
-            data["ai_available"] = True
-            return data
-        except Exception as e:
-            print("SCOUT GEMINI ERROR (" + model_name + "):", repr(e))
-
-    return {
-        "ai_available": False,
-        "stage": stage,
-        "overall_summary": "The AI coach is temporarily busy. Please try again in a moment.",
-        "record_summary": record_str,
-        "current_rating": current_rating,
-        "suggested_target_elo": suggested_target,
-        "lessons": [],
-        "steps": [],
-        "opening_notes": [],
-        "recommended_themes": []
-    }
-
-
-VERIFIED_PUZZLE_BANK = [
-    {
-        "id": "v_mate_1",
-        "source": "Verified Tactics",
-        "theme": "Back-Rank Mate",
-        "rating": 950,
-        "title": "Back-Rank Checkmate",
-        "subtitle": "White to move and deliver mate in 1",
-        "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["d1d8"],
-        "hint": "Black's king is trapped behind its own pawns."
-    },
-    {
-        "id": "v_mate_2",
-        "source": "Verified Tactics",
-        "theme": "Back-Rank Mate",
-        "rating": 1150,
-        "title": "Rook Sacrifice Deflection",
-        "subtitle": "White to move and force back-rank mate",
-        "fen": "3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["b2b8", "d8b8", "e1e8", "b8e8"],
-        "hint": "Sacrifice the queen on b8 to remove the defender of e8."
-    },
-    {
-        "id": "v_fork_1",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1050,
-        "title": "Royal Knight Fork",
-        "subtitle": "White to move and fork King and Queen",
-        "fen": "r1bq1rk1/ppp2ppp/2n5/3np3/2B5/5N2/PPPP1PPP/RNBQ1RK1 w - - 0 7",
-        "orientation": "white",
-        "solution_uci": ["c4d5", "d8d5", "b1c3"],
-        "hint": "Win the central knight first and develop with tempo."
-    },
-    {
-        "id": "v_fork_2",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1200,
-        "title": "Knight Fork on c7",
-        "subtitle": "White to move and fork King and Rook",
-        "fen": "r2qkb1r/pp1n1ppp/2p1pn2/3p4/3P1B2/2N1PN2/PPP2PPP/R2QKB1R w KQkq - 0 7",
-        "orientation": "white",
-        "solution_uci": ["c3b5", "c6b5", "f1b5"],
-        "hint": "Threaten Nc7+ by leaping to b5."
-    },
-    {
-        "id": "v_fork_3",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1350,
-        "title": "Knight Fork Finale",
-        "subtitle": "White to move and win the queen",
-        "fen": "4k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["c3d5"],
-        "hint": "Capture the undefended queen directly."
-    },
-    {
-        "id": "v_fork_4",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1400,
-        "title": "Family Fork Setup",
-        "subtitle": "White to move and win the rook on a8",
-        "fen": "r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["d5c7", "e8d7", "c7a8"],
-        "hint": "Jump to c7 to attack both the king and the a8-rook."
-    },
-    {
-        "id": "v_pin_1",
-        "source": "Verified Tactics",
-        "theme": "Pin",
-        "rating": 1150,
-        "title": "Absolute Diagonal Pin",
-        "subtitle": "White to move and pin the knight to the king",
-        "fen": "r2qk2r/ppp2ppp/2n1bn2/3p4/3P4/2NBPN2/PPP2PPP/R2QK2R w KQkq - 0 8",
-        "orientation": "white",
-        "solution_uci": ["d3b5", "e8g8", "b5c6"],
-        "hint": "Bring your light-squared bishop to b5."
-    },
-    {
-        "id": "v_pin_2",
-        "source": "Verified Tactics",
-        "theme": "Pin",
-        "rating": 1300,
-        "title": "Rook Skewer on the Open File",
-        "subtitle": "White to move and win the queen",
-        "fen": "4k3/8/8/4q3/8/8/8/4R1K1 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e1e5", "e8f7", "e5e4"],
-        "hint": "Check the king along the e-file while attacking the queen."
-    },
-    {
-        "id": "v_pin_3",
-        "source": "Verified Tactics",
-        "theme": "Pin",
-        "rating": 1450,
-        "title": "Exploiting the Pinned Defender",
-        "subtitle": "White to move and win material",
-        "fen": "3qk3/4n3/8/8/8/8/4R3/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e2e7", "d8e7", "e1f2"],
-        "hint": "The e7-knight is pinned to the king—trade favorably or pile up."
-    },
-    {
-        "id": "v_disc_1",
-        "source": "Verified Tactics",
-        "theme": "Discovered Attack",
-        "rating": 1250,
-        "title": "Discovered Check Wins the Queen",
-        "subtitle": "White to move and unleash a discovered check",
-        "fen": "4k3/4n3/8/3q4/8/8/4R3/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e2e7", "e8d8", "e7d7"],
-        "hint": "Capture on e7 with check, then skewer or capture on the 7th rank."
-    },
-    {
-        "id": "v_disc_2",
-        "source": "Verified Tactics",
-        "theme": "Discovered Attack",
-        "rating": 1400,
-        "title": "Greek Gift Sacrifice",
-        "subtitle": "White to move and launch a mating attack",
-        "fen": "r4rk1/pp1b1ppp/2n1p3/3pP3/3P4/2PB1N2/PP3PPP/R2Q1RK1 w - - 0 12",
-        "orientation": "white",
-        "solution_uci": ["d3h7", "g8h7", "f3g5", "h7g8", "d1h5"],
-        "hint": "Sacrifice the bishop on h7 followed by Ng5+."
-    },
-    {
-        "id": "v_disc_3",
-        "source": "Verified Tactics",
-        "theme": "Discovered Attack",
-        "rating": 1500,
-        "title": "Removing the Guard",
-        "subtitle": "Black to move and break into White's kingside",
-        "fen": "r1b1k2r/pppp1ppp/2n5/4p3/1bB1P1q1/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 6",
-        "orientation": "black",
-        "solution_uci": ["b4c3", "b2c3", "g4g2"],
-        "hint": "Eliminate the c3-knight first so White loses control of the center."
-    },
-    {
-        "id": "v_end_1",
-        "source": "Verified Tactics",
-        "theme": "Endgame",
-        "rating": 1300,
-        "title": "Three-Pawn Breakthrough",
-        "subtitle": "White to move and force a passed pawn",
-        "fen": "8/ppp5/8/PPP5/8/8/4K3/4k3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["b5b6", "c7b6", "a5a6"],
-        "hint": "Push the center pawn b5-b6 to open a path for the wing pawn."
-    },
-    {
-        "id": "v_end_2",
-        "source": "Verified Tactics",
-        "theme": "Endgame",
-        "rating": 1450,
-        "title": "Outside Passed Pawn Decoy",
-        "subtitle": "White to move and promote",
-        "fen": "8/6pp/8/P4k2/8/6PP/5K2/8 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["a5a6", "f5e6", "a6a7"],
-        "hint": "Run the a-pawn down the board—Black's king is outside the square."
-    },
-    {
-        "id": "v_end_3",
-        "source": "Verified Tactics",
-        "theme": "Endgame",
-        "rating": 1550,
-        "title": "Rook Cutoff",
-        "subtitle": "White to move and cut off the Black king",
-        "fen": "1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e1d1", "d8e7", "b8c7"],
-        "hint": "Check on d1 to force the Black king away from c7."
-    }
-]
-
-
-def parse_lichess_puzzle_payload(data):
-    puzzle = data.get("puzzle", {})
-    game = data.get("game", {})
-    pgn_moves = game.get("pgn", "").split()
-    initial_ply = puzzle.get("initialPly", 0)
-    solution_uci = puzzle.get("solution", [])
-    if not pgn_moves or not solution_uci:
-        return None
-
-    board = chess.Board()
-    for san in pgn_moves[: initial_ply + 1]:
-        board.push_san(san)
-
-    verify_board = board.copy()
-    for uci in solution_uci:
-        mv = chess.Move.from_uci(uci)
-        if mv not in verify_board.legal_moves:
-            return None
-        verify_board.push(mv)
-
-    raw_themes = puzzle.get("themes", [])
-    theme_map = {
-        "fork": "Fork",
-        "pin": "Pin",
-        "skewer": "Pin",
-        "backRankMate": "Back-Rank Mate",
-        "discoveredAttack": "Discovered Attack",
-        "endgame": "Endgame",
-        "hangingPiece": "Hanging Piece",
-        "mateIn1": "Back-Rank Mate",
-        "mateIn2": "Back-Rank Mate",
-    }
-    display_theme = next((theme_map[t] for t in raw_themes if t in theme_map), "Fork")
-    turn_label = "White" if board.turn == chess.WHITE else "Black"
-
-    return {
-        "id": "lichess_daily_" + str(puzzle.get("id", "today")),
-        "source": "Lichess Daily Puzzle",
-        "theme": display_theme,
-        "rating": puzzle.get("rating", 1500),
-        "title": f"Lichess Daily · {display_theme} ({puzzle.get('rating', 1500)})",
-        "subtitle": f"{turn_label} to move and find the winning tactic",
-        "fen": board.fen(),
-        "orientation": "white" if board.turn == chess.WHITE else "black",
-        "solution_uci": solution_uci,
-        "hint": f"Calculate forcing moves ({len(solution_uci)} ply sequence)."
-    }
-
-
-def classify_tactic_theme(board, best_move):
-    to_sq = best_move.to_square
-    board_after = board.copy()
-    board_after.push(best_move)
-
-    if board_after.is_checkmate():
-        return "Back-Rank Mate" if chess.square_rank(board_after.king(board_after.turn)) in (0, 7) else "Checkmate Tactic"
-
-    attacked = board_after.attacks(to_sq)
-    valuable_targets = 0
-    for sq in attacked:
-        target = board_after.piece_at(sq)
-        if target and target.color == board_after.turn and target.piece_type in (
-            chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.KING
-        ):
-            valuable_targets += 1
-    if valuable_targets >= 2:
-        return "Fork"
-
-    if board_after.is_check():
-        return "Discovered Attack"
-
-    if board.is_capture(best_move) and not board.is_attacked_by(not board.turn, to_sq):
-        return "Hanging Piece"
-
-    if len(board.piece_map()) <= 12:
-        return "Endgame"
-
-    return "Pin"
-
-
-def build_recommended_puzzles(username, games, scout_report=None):
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    latest_uuid = games[0].get("uuid", "latest") if games else "none"
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    puzzle_cache = os.path.join(CACHE_DIR, f"{safe_user}_puzzles_{safe_latest}.json")
-
-    if os.path.exists(puzzle_cache):
-        with open(puzzle_cache) as f:
-            return json.load(f)
-
-    weak_themes = []
-    if scout_report:
-        weak_themes = [t.lower() for t in scout_report.get("recommended_themes", [])]
-        for st in scout_report.get("steps", []):
-            if (st.get("category") or "").lower() == "weakness":
-                weak_themes.append((st.get("title") or "").lower())
-
-    mined = []
-
-    for g in games[:10]:
-        if len(mined) >= 6:
-            break
-
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-        if not game:
-            continue
-
-        headers = game.headers
-        white_name = headers.get("White", "White")
-        black_name = headers.get("Black", "Black")
-        is_white = white_name.lower() == username.lower()
-        player_turn = chess.WHITE if is_white else chess.BLACK
-        opponent = black_name if is_white else white_name
-        orientation = "white" if is_white else "black"
-
-        safe_game_uuid = "".join(c for c in g.get("uuid", "") if c.isalnum() or c in ("-", "_"))
-        cached_game_path = os.path.join(CACHE_DIR, safe_game_uuid + ".json")
-
-        if safe_game_uuid and os.path.exists(cached_game_path):
-            with open(cached_game_path) as cf:
-                cached_moves = json.load(cf)
-            for idx_m, cm in enumerate(cached_moves):
-                if (
-                    cm.get("color") == ("White" if is_white else "Black")
-                    and cm.get("cp_loss", 0) >= 160
-                    and cm.get("best_score", 0) >= 180
-                ):
-                    prev_fen = chess.STARTING_FEN if idx_m == 0 else cached_moves[idx_m - 1]["fen"]
-                    b_tmp = chess.Board(prev_fen)
-                    try:
-                        b_move = b_tmp.parse_san(cm["best_move"])
-                        theme = classify_tactic_theme(b_tmp, b_move)
-                        sol_uci = [b_move.uci()]
-                        for step in cm.get("best_line", [])[1:3]:
-                            sol_uci.append(step["from"] + step["to"])
-                        matches_scout = any(
-                            wt in theme.lower() or theme.lower() in wt for wt in weak_themes
-                        )
-                        mined.append({
-                            "id": f"game_{safe_game_uuid}_{idx_m}",
-                            "source": "Recommended From Scout" if matches_scout else "From Your Games",
-                            "theme": theme,
-                            "matches_scout": matches_scout,
-                            "rating": 1400,
-                            "title": f"Missed Tactic vs {opponent}",
-                            "subtitle": f"Move {cm['move_number']} · {cm['color']} to move (You played {cm['move']})",
-                            "fen": prev_fen,
-                            "orientation": orientation,
-                            "solution_uci": sol_uci,
-                            "hint": f"Look for a {theme.lower()} starting with {cm['best_move'][0] if cm['best_move'][0].isupper() else 'a pawn move'}."
-                        })
-                        break
-                    except Exception:
-                        pass
-            continue
-
-        if engine is not None:
-            board = game.board()
-            moves = list(game.mainline_moves())
-            for ply, played_move in enumerate(moves):
-                if board.turn == player_turn and ply >= 12 and ply % 2 == (0 if is_white else 1):
-                    info = engine.analyse(board, chess.engine.Limit(time=0.012))
-                    pv = info.get("pv", [])
-                    if pv:
-                        best_move = pv[0]
-                        best_cp = info["score"].pov(player_turn).score(mate_score=1000)
-
-                        board_played = board.copy()
-                        board_played.push(played_move)
-                        played_info = engine.analyse(board_played, chess.engine.Limit(time=0.01))
-                        played_cp = played_info["score"].pov(player_turn).score(mate_score=1000)
-                        cp_loss = max(0, best_cp - played_cp)
-
-                        if best_cp >= 180 and (cp_loss >= 160 or (played_move == best_move and best_cp >= 250)):
-                            theme = classify_tactic_theme(board, best_move)
-                            solution_uci = [m.uci() for m in pv[:3]]
-                            best_san = board.san(best_move)
-                            move_num = board.fullmove_number
-                            missed = played_move != best_move
-                            matches_scout = any(
-                                wt in theme.lower() or theme.lower() in wt for wt in weak_themes
-                            )
-                            mined.append({
-                                "id": f"game_{g.get('uuid', ply)}_{ply}",
-                                "source": "Recommended From Scout" if matches_scout else "From Your Games",
-                                "theme": theme,
-                                "matches_scout": matches_scout,
-                                "rating": 1400,
-                                "title": ("Missed Tactic" if missed else "Winning Shot") + f" vs {opponent}",
-                                "subtitle": f"Move {move_num} · {'White' if is_white else 'Black'} to move"
-                                            + (f" (You played {board.san(played_move)})" if missed else " (Find your winning move!)"),
-                                "fen": board.fen(),
-                                "orientation": orientation,
-                                "solution_uci": solution_uci,
-                                "hint": f"Look for a {theme.lower()} starting with {best_san[0] if best_san[0].isupper() else 'a pawn move'}."
-                            })
-                            break
-                board.push(played_move)
-
-    mined.sort(key=lambda p: (not p.get("matches_scout", False)))
-
-    if mined:
-        with open(puzzle_cache, "w") as f:
-            json.dump(mined, f)
-
-    return mined
-
-
-def fetch_verified_puzzle_batch(count=8, theme=None):
-    results = []
-    seen_ids = set()
-
-    if not theme:
-        try:
-            res = eval_session.get(
-                "https://lichess.org/api/puzzle/daily",
-                headers={"Accept": "application/json"},
-                timeout=1.5
-            )
-            if res.status_code == 200:
-                parsed = parse_lichess_puzzle_payload(res.json())
-                if parsed and parsed["id"] not in seen_ids:
-                    seen_ids.add(parsed["id"])
-                    results.append(parsed)
-        except Exception:
-            pass
-
-    if not theme:
-        try:
-            res = eval_session.get(
-                "https://api.chess.com/pub/puzzle",
-                headers=CHESS_COM_HEADERS,
-                timeout=1.5
-            )
-            if res.status_code == 200:
-                data = res.json()
-                game = chess.pgn.read_game(StringIO(data.get("pgn", "")))
-                if game:
-                    board = game.board()
-                    uci_moves = [m.uci() for m in game.mainline_moves()]
-                    if uci_moves:
-                        pid = "chesscom_daily_" + str(abs(hash(board.fen())))
-                        if pid not in seen_ids:
-                            seen_ids.add(pid)
-                            results.append({
-                                "id": pid,
-                                "source": "Chess.com Daily",
-                                "theme": "Pin",
-                                "rating": 1550,
-                                "title": data.get("title", "Chess.com Daily Puzzle"),
-                                "subtitle": ("White" if board.turn == chess.WHITE else "Black") + " to move",
-                                "fen": board.fen(),
-                                "orientation": "white" if board.turn == chess.WHITE else "black",
-                                "solution_uci": uci_moves,
-                                "hint": "Look for checks, captures, and forcing threats."
-                            })
-        except Exception:
-            pass
-
-    candidates = [
-        dict(p) for p in VERIFIED_PUZZLE_BANK
-        if not theme or p["theme"].lower() == theme.lower()
-    ]
-    if not candidates:
-        candidates = [dict(p) for p in VERIFIED_PUZZLE_BANK]
-
-    random.shuffle(candidates)
-    for item in candidates:
-        if item["id"] not in seen_ids:
-            seen_ids.add(item["id"])
-            results.append(item)
-        if len(results) >= count:
-            break
-
-    return results
-
-
-@app.route("/analyze", methods=["POST", "GET"])
-def analyze():
-    if request.method == "POST":
-        uuid = request.form.get("uuid", "").strip()
-        pgn = request.form.get("pgn", "")
-        if not uuid or not pgn:
-            return redirect("/games")
-
-        username = session.get("chess_username", "")
-        game_meta = extract_pgn_context(pgn, username)
-        player_color = game_meta["player_color"]
-
-        safe_uuid = "".join(c for c in uuid if c.isalnum() or c in ("-", "_"))
-        filename = os.path.join(CACHE_DIR, safe_uuid + ".json")
-        coach_filename = os.path.join(CACHE_DIR, safe_uuid + "_" + player_color.lower() + "_coach.json")
-
-        if os.path.exists(filename):
-            with open(filename) as f:
-                analysis = json.load(f)
-            all_zero = all(m.get("best_score", 0) == 0 and m.get("played_score", 0) == 0 for m in analysis)
-            if not analysis or "best_line" not in analysis[0] or all_zero:
-                analysis = analyze_game(pgn)
-                with open(filename, "w") as f:
-                    json.dump(analysis, f)
-        else:
-            analysis = analyze_game(pgn)
-            with open(filename, "w") as f:
-                json.dump(analysis, f)
-
-        stats = {
-            "Best": 0,
-            "Excellent": 0,
-            "Good": 0,
-            "Inaccuracy": 0,
-            "Mistake": 0,
-            "Blunder": 0,
+            } catch (err) {
+                btn.textContent = "⚠️ Network error — try again";
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        const firstPending = lessons.findIndex((l, i) => !isLessonCompleted(l, i));
+        updateEloAndStageBanner();
+        if (lessons.length > 0) {
+            selectLesson(firstPending !== -1 ? firstPending : 0);
+        } else {
+            document.getElementById("lessonTitle").textContent = report.overall_summary || "No lessons generated yet.";
         }
-
-        player_moves = [move for move in analysis if move["color"] == player_color]
-        accuracy = compute_player_accuracy(player_moves)
-
-        for move in player_moves:
-            stats[move["classification"]] += 1
-
-        if os.path.exists(coach_filename) and analysis and "explanation" in analysis[0]:
-            with open(coach_filename) as f:
-                coach = json.load(f)
-        else:
-            coach = generate_coach_report(analysis, stats, accuracy, game_meta)
-            explanations = coach.get("move_explanations", [])
-
-            for i, move in enumerate(analysis):
-                if i < len(explanations) and explanations[i]:
-                    move["explanation"] = explanations[i]
-                else:
-                    move["explanation"] = (
-                        move["classification"] + " move (" + move["move"]
-                        + "). Engine preferred " + move["best_move"] + "."
-                    )
-
-            if coach.get("ai_available"):
-                with open(filename, "w") as f:
-                    json.dump(analysis, f)
-                with open(coach_filename, "w") as f:
-                    json.dump(coach, f)
-
-        return render_template(
-            "analysis.html",
-            analysis=analysis,
-            stats=stats,
-            accuracy=accuracy,
-            coach=coach,
-            player_color=player_color.lower(),
-            game_meta=game_meta
-        )
-
-    return redirect("/games")
-
-
-@app.route("/scout", methods=["GET", "POST"])
-def scout_games():
-    username = session.get("chess_username")
-    if not username:
-        return redirect("/")
-
-    if request.args.get("refresh") == "1":
-        _GAMES_CACHE.pop(username.lower(), None)
-
-    games = get_recent_games(username)
-    if not games:
-        return redirect("/")
-
-    stage = max(1, int(request.args.get("stage", 1) or 1))
-    target_elo_arg = request.args.get("target_elo", "")
-    target_elo = int(target_elo_arg) if target_elo_arg.isdigit() else None
-
-    sample = games[:25]
-    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{stage}_{safe_latest}.json")
-
-    previous_titles = []
-    if stage > 1:
-        for prev_s in range(1, stage):
-            prev_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{prev_s}_{safe_latest}.json")
-            if os.path.exists(prev_path):
-                try:
-                    with open(prev_path) as pf:
-                        prev_data = json.load(pf)
-                        previous_titles.extend([l.get("title", "") for l in prev_data.get("lessons", [])])
-                except Exception:
-                    pass
-
-    if os.path.exists(cache_path) and request.args.get("refresh") != "1":
-        with open(cache_path) as f:
-            report = json.load(f)
-    else:
-        report = generate_scouting_report(
-            username, sample, stage=stage, target_elo=target_elo, previous_titles=previous_titles
-        )
-        if report.get("ai_available"):
-            with open(cache_path, "w") as f:
-                json.dump(report, f)
-
-    live_rating = extract_latest_rating(sample, username)
-    habit_status = evaluate_player_habits(sample, username, stage=stage)
-
-    for lesson in report.get("lessons", []):
-        h_key = lesson.get("habit_key", "low_blunders")
-        lesson["habit_progress"] = habit_status.get(
-            h_key, {"count": 0, "total": 10, "target": 6, "completed": False}
-        )
-
-    return render_template(
-        "scout.html",
-        username=username,
-        game_count=len(sample),
-        live_rating=live_rating,
-        stage=stage,
-        report=report
-    )
-
-
-@app.route("/api/scout/next-stage", methods=["POST"])
-def api_scout_next_stage():
-    username = session.get("chess_username")
-    if not username:
-        return jsonify({"error": "Not logged in"}), 401
-
-    payload = request.get_json(silent=True) or {}
-    next_stage = max(2, int(payload.get("next_stage", 2)))
-    target_elo = payload.get("target_elo")
-    previous_titles = payload.get("previous_titles", [])
-
-    _GAMES_CACHE.pop(username.lower(), None)
-    games = get_recent_games(username)
-    if not games:
-        return jsonify({"error": "No games found"}), 400
-
-    sample = games[:25]
-    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{next_stage}_{safe_latest}.json")
-
-    report = generate_scouting_report(
-        username,
-        sample,
-        stage=next_stage,
-        target_elo=int(target_elo) if target_elo else None,
-        previous_titles=previous_titles
-    )
-    if report.get("ai_available"):
-        with open(cache_path, "w") as f:
-            json.dump(report, f)
-
-    live_rating = extract_latest_rating(sample, username)
-    habit_status = evaluate_player_habits(sample, username, stage=next_stage)
-    for lesson in report.get("lessons", []):
-        h_key = lesson.get("habit_key", "low_blunders")
-        lesson["habit_progress"] = habit_status.get(
-            h_key, {"count": 0, "total": 10, "target": 6, "completed": False}
-        )
-
-    return jsonify({
-        "stage": next_stage,
-        "live_rating": live_rating,
-        "report": report
-    })
-
-
-@app.route("/api/puzzles/more")
-def api_more_puzzles():
-    theme = request.args.get("theme", "").strip()
-    if theme in ("all", "recommended", ""):
-        theme = None
-    batch = fetch_verified_puzzle_batch(count=6, theme=theme)
-    return jsonify({"puzzles": batch})
-
-
-@app.route("/puzzles")
-def puzzles_page():
-    username = session.get("chess_username")
-    recommended = []
-    scout_summary = None
-
-    if username:
-        games = get_recent_games(username) or []
-        safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-        latest_uuid = games[0].get("uuid", "latest") if games else "none"
-        safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-        scout_cache = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage1_{safe_latest}.json")
-
-        scout_report = None
-        if os.path.exists(scout_cache):
-            with open(scout_cache) as f:
-                scout_report = json.load(f)
-                scout_summary = scout_report.get("overall_summary")
-
-        if games:
-            recommended = build_recommended_puzzles(username, games, scout_report)
-
-    verified_batch = fetch_verified_puzzle_batch(count=8)
-    all_puzzles = list(recommended) + verified_batch
-
-    return render_template(
-        "puzzles.html",
-        username=username,
-        puzzles=all_puzzles,
-        recommended_count=len(recommended),
-        scout_summary=scout_summary
-    )
-
-
-if __name__ == "__main__":
-    app.run(debug=True)
+    </script>
+</body>
+</html>
