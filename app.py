@@ -110,7 +110,9 @@ class ScoutingReport(BaseModel):
     opening_notes: list[str]
     recommended_themes: list[str]
 
-
+@app.route("/favicon.ico")
+def favicon():
+    return send_from_directory(os.path.join(app.root_path, "static"), "chessalyzelogo.png", mimetype="image/png")
 @app.context_processor
 def inject_google_client_id():
     return dict(google_client_id=GOOGLE_CLIENT_ID)
