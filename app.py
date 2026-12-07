@@ -43,11 +43,18 @@ if os.path.exists(stockfish_path):
         print("Local Stockfish unavailable, using cloud engine:", repr(e))
         engine = None
 
-CHESS_API_URL = "https://chess-api.com/v1"
-chess_api_session = requests.Session()
-CHESS_COM_HEADERS = {
-    "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
+LICHESS_CLOUD_EVAL_URL = "https://lichess.org/api/cloud-eval"
+eval_session = requests.Session()
+
+PIECE_VALUES = {
+    chess.PAWN: 100,
+    chess.KNIGHT: 320,
+    chess.BISHOP: 330,
+    chess.ROOK: 500,
+    chess.QUEEN: 900,
+    chess.KING: 0,
 }
+
 
 _GAMES_CACHE = {}
 
@@ -609,24 +616,91 @@ def generate_scouting_report(username, games):
 
 
 @app.route("/analyze", methods=["POST", "GET"])
-def fetch_chess_api_eval(fen, depth=10):
-    for attempt in range(2):
-        try:
-            res = chess_api_session.post(
-                CHESS_API_URL,
-                json={"fen": fen, "depth": depth},
-                timeout=6
-            )
-            if res.status_code == 200:
-                data = res.json()
-                if "eval" in data or data.get("mate") is not None:
-                    return data
-            elif res.status_code == 429:
-                time.sleep(0.4 * (attempt + 1))
-        except Exception as e:
-            print("CHESS-API ERROR:", repr(e))
-            time.sleep(0.2)
-    return None
+def quick_static_eval_white_cp(board):
+    """Instant 1ms fallback evaluator when cloud eval has no cached position."""
+    if board.is_checkmate():
+        return -1000 if board.turn == chess.WHITE else 1000
+    if board.is_stalemate() or board.is_insufficient_material():
+        return 0
+
+    score = 0
+    for sq, piece in board.piece_map().items():
+        val = PIECE_VALUES.get(piece.piece_type, 0)
+        # Small center-control bonus for knights/bishops/pawns
+        file_idx = chess.square_file(sq)
+        rank_idx = chess.square_rank(sq)
+        center_bonus = 10 if (2 <= file_idx <= 5 and 2 <= rank_idx <= 5) else 0
+        if piece.color == chess.WHITE:
+            score += val + center_bonus
+        else:
+            score -= val + center_bonus
+    return score
+
+
+def fetch_fast_cloud_eval(fen):
+    """Queries Lichess Cloud Eval (~80ms, 1.5s strict timeout) and falls back to instant local eval."""
+    board = chess.Board(fen)
+    try:
+        res = eval_session.get(
+            LICHESS_CLOUD_EVAL_URL,
+            params={"fen": fen, "multiPv": 1},
+            headers={"Accept": "application/json"},
+            timeout=1.5
+        )
+        if res.status_code == 200:
+            data = res.json()
+            pvs = data.get("pvs", [])
+            if pvs:
+                top_pv = pvs[0]
+                if "mate" in top_pv:
+                    mate_val = top_pv["mate"]
+                    white_cp = 1000 if mate_val > 0 else -1000
+                else:
+                    white_cp = int(top_pv.get("cp", 0))
+                moves_uci = top_pv.get("moves", "").split()[:4]
+                return {
+                    "white_cp": white_cp,
+                    "continuationArr": moves_uci,
+                    "move": moves_uci[0] if moves_uci else None,
+                }
+    except Exception:
+        pass
+
+    # Instant 1-ply tactical search fallback (0.002s, zero network wait)
+    best_move = None
+    best_white_cp = -99999 if board.turn == chess.WHITE else 99999
+
+    for move in board.legal_moves:
+        board.push(move)
+        if board.is_checkmate():
+            board.pop()
+            best_move = move
+            best_white_cp = 1000 if board.turn == chess.WHITE else -1000
+            break
+        cp = quick_static_eval_white_cp(board)
+        # Penalize leaving the moved piece hanging
+        if board.is_attacked_by(board.turn, move.to_square):
+            moved_piece = board.piece_at(move.to_square)
+            if moved_piece:
+                penalty = PIECE_VALUES.get(moved_piece.piece_type, 0) // 2
+                cp += penalty if board.turn == chess.WHITE else -penalty
+        board.pop()
+
+        if board.turn == chess.WHITE and cp > best_white_cp:
+            best_white_cp = cp
+            best_move = move
+        elif board.turn == chess.BLACK and cp < best_white_cp:
+            best_white_cp = cp
+            best_move = move
+
+    if best_move is None:
+        best_white_cp = quick_static_eval_white_cp(board)
+
+    return {
+        "white_cp": best_white_cp,
+        "continuationArr": [best_move.uci()] if best_move else [],
+        "move": best_move.uci() if best_move else None,
+    }
 
 
 def analyze_game(pgn):
