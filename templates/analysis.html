@@ -6,6 +6,7 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Game Analysis - Chessalyze</title>
     <style>
         .ui-icon {
@@ -35,7 +36,6 @@
         }
         #analysisBoard { width: 100%; }
 
-        /* Colored Board Tile Highlights by Move Classification */
         .tile-Best { box-shadow: inset 0 0 0 999px rgba(34, 197, 94, 0.36); }
         .tile-Excellent { box-shadow: inset 0 0 0 999px rgba(52, 211, 153, 0.34); }
         .tile-Good { box-shadow: inset 0 0 0 999px rgba(100, 222, 233, 0.32); }
@@ -44,7 +44,6 @@
         .tile-Blunder { box-shadow: inset 0 0 0 999px rgba(239, 68, 68, 0.46); }
         .tile-origin { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.55); }
 
-        /* Floating Chess.com-style Classification Badge on the Board Square */
         .board-badge {
             position: absolute;
             top: 2px;
@@ -91,7 +90,6 @@
         }
         .ctrl-btn:hover { border-color: #64dee9; color: #64dee9; }
 
-        /* Selected Move AI Spotlight Box */
         .move-spotlight {
             margin-top: 14px;
             background: #1b1f29;
@@ -115,7 +113,6 @@
             color: #64dee9;
         }
 
-        /* Evaluation Graph Box */
         .eval-graph-card {
             margin-top: 14px;
             background: #10131a;
@@ -139,7 +136,6 @@
             border-radius: 6px;
         }
 
-        /* Classification Pills */
         .cls-badge {
             padding: 2px 8px;
             border-radius: 999px;
@@ -183,7 +179,6 @@
             margin-top: 10px;
         }
 
-        /* Colored Move Tiles in Move List */
         .move-item {
             display: flex;
             flex-direction: column;
@@ -194,7 +189,6 @@
             cursor: pointer;
             border-left: 4px solid transparent;
             background: #191d26;
-            transition: transform 0.1s ease, background 0.15s ease;
         }
         .move-item.row-Best { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
         .move-item.row-Excellent { border-left-color: #34d399; background: rgba(52, 211, 153, 0.07); }
@@ -260,70 +254,33 @@
         <a href="/games" class="active">Games</a>
         <a href="/scout">25-Game Scout</a>
         <a href="/puzzles">Puzzles</a>
+
+        <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+            {% if session.get('user') %}
+                <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
+                     style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
+                    {{ session['user'].get('name', 'Signed In') }}
+                </span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
+                    Sign Out
+                </a>
+            {% elif google_client_id %}
+                <div id="g_id_onload"
+                     data-client_id="{{ google_client_id }}"
+                     data-callback="handleGoogleCredential"
+                     data-auto_prompt="false">
+                </div>
+                <div class="g_id_signin"
+                     data-type="standard"
+                     data-size="medium"
+                     data-theme="filled_black"
+                     data-text="signin_with"
+                     data-shape="pill">
+                </div>
+            {% endif %}
+        </div>
     </nav>
-    <!-- Add inside <head> -->
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-
-<!-- Add inside <nav> on the right side -->
-<div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% elif google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-    {% endif %}
-</div>
-
-<script>
-    async function handleGoogleCredential(response) {
-        try {
-            const res = await fetch("/auth/google", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ credential: response.credential })
-            });
-            const data = await res.json();
-            if (data.status === "ok") {
-                if (data.progress) {
-                    Object.entries(data.progress).forEach(([k, v]) => {
-                        try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
-                    });
-                }
-                window.location.reload();
-            }
-        } catch (err) {
-            console.error("Google sign-in error:", err);
-        }
-    }
-
-    // Helper for scout.html, puzzles.html, and games.html to push progress to the signed-in Google account
-    window.syncProgressToAccount = async function (key, valueObj) {
-        try {
-            await fetch("/api/account/progress", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ progress: { [key]: valueObj } })
-            });
-        } catch (e) {}
-    };
-</script>
 
     <div class="page-wrapper">
         <header class="top-header">
@@ -334,7 +291,6 @@
         </header>
 
         <div class="analyze-layout">
-            <!-- Left: Board with Colored Tile + Badge & Selected Move AI Explanation -->
             <div class="panel-card">
                 <div id="analysisBoard"></div>
 
@@ -351,7 +307,6 @@
                     <button type="button" class="ctrl-btn" id="lastMoveBtn">&gt;|</button>
                 </div>
 
-                <!-- Per-Move Short AI Explanation & Engine Line -->
                 <div class="move-spotlight" id="moveSpotlight">
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
                         <strong id="spotMoveHeader" style="color:#fff; font-size:0.94rem;">Move 1</strong>
@@ -368,7 +323,6 @@
                 </div>
             </div>
 
-            <!-- Right: Coach Summary, Eval Graph, Move Classifications & Colored Move Tiles -->
             <div class="panel-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <div>
@@ -388,7 +342,6 @@
                 <p style="color:#e2e8f0; line-height:1.55; margin:10px 0 0 0; font-size:0.92rem;">{{ coach.summary }}</p>
                 {% endif %}
 
-                <!-- Interactive Evaluation Graph -->
                 <div class="eval-graph-card">
                     <div class="eval-graph-header">
                         <strong style="color:#e2e8f0;">Evaluation Swing Graph</strong>
@@ -397,7 +350,6 @@
                     <canvas id="evalChartCanvas"></canvas>
                 </div>
 
-                <!-- Classification Breakdown Pills -->
                 <div class="stats-bar">
                     {% for label in ['Best', 'Excellent', 'Good', 'Inaccuracy', 'Mistake', 'Blunder'] %}
                     <div class="stat-pill">
@@ -407,7 +359,6 @@
                     {% endfor %}
                 </div>
 
-                <!-- Strengths, Weaknesses & Drills -->
                 {% if coach and (coach.strengths or coach.weaknesses or coach.training_recommendations) %}
                 <div class="coach-grid">
                     <div class="coach-subbox">
@@ -443,7 +394,6 @@
                 </div>
                 {% endif %}
 
-                <!-- Move-by-Move Colored Tiles with Classifications & Short AI Explanations -->
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px;">
                     <strong style="color:#fff; font-size:0.9rem;">Move-by-Move Breakdown</strong>
                     <span style="font-size:0.78rem; color:#94a3b8;">Click any move or use Left/Right arrow keys</span>
@@ -461,28 +411,25 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
+        async function handleGoogleCredential(response) {
+            try {
+                const res = await fetch("/auth/google", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ credential: response.credential })
+                });
+                const data = await res.json();
+                if (data.status === "ok") window.location.reload();
+            } catch (err) {}
+        }
+
         const moves = JSON.parse(document.getElementById("analysis-data").textContent || "[]");
         const coach = JSON.parse(document.getElementById("coach-data").textContent || "{}");
         const meta = JSON.parse(document.getElementById("meta-data").textContent || '{"playerColor":"white"}');
         const moveExplanations = coach.move_explanations || [];
 
-        const SYMBOLS = {
-            Best: "★",
-            Excellent: "!",
-            Good: "✓",
-            Inaccuracy: "?!",
-            Mistake: "?",
-            Blunder: "??"
-        };
-
-        const DOT_COLORS = {
-            Best: "#22c55e",
-            Excellent: "#34d399",
-            Good: "#64dee9",
-            Inaccuracy: "#facc15",
-            Mistake: "#fb923c",
-            Blunder: "#ef4444"
-        };
+        const SYMBOLS = { Best: "★", Excellent: "!", Good: "✓", Inaccuracy: "?!", Mistake: "?", Blunder: "??" };
+        const DOT_COLORS = { Best: "#22c55e", Excellent: "#34d399", Good: "#64dee9", Inaccuracy: "#facc15", Mistake: "#fb923c", Blunder: "#ef4444" };
 
         let cur = 0;
         const board = Chessboard("analysisBoard", {
@@ -492,7 +439,6 @@
             pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
         });
 
-        /* Interactive Evaluation Graph Renderer */
         const evalCanvas = document.getElementById("evalChartCanvas");
         function drawEvalChart() {
             if (!evalCanvas || !moves.length) return;
@@ -506,14 +452,12 @@
             const ctx = evalCanvas.getContext("2d");
             ctx.scale(dpr, dpr);
 
-            // Background split: White half (top) vs Black half (bottom)
             const midY = h / 2;
             ctx.fillStyle = "#181d27";
             ctx.fillRect(0, 0, w, midY);
             ctx.fillStyle = "#0d1016";
             ctx.fillRect(0, midY, w, midY);
 
-            // Center 0.0 line
             ctx.strokeStyle = "#333c4d";
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -521,32 +465,18 @@
             ctx.lineTo(w, midY);
             ctx.stroke();
 
-            const clampEval = (ev) => {
-                const v = typeof ev === "number" ? ev : 0;
-                return Math.max(-10, Math.min(10, v));
-            };
+            const clampEval = (ev) => Math.max(-10, Math.min(10, typeof ev === "number" ? ev : 0));
+            const xForIndex = (i) => moves.length === 1 ? w / 2 : (i / (moves.length - 1)) * (w - 16) + 8;
+            const yForEval = (ev) => midY - (clampEval(ev) / 10) * (midY - 8);
 
-            const xForIndex = (i) => {
-                if (moves.length === 1) return w / 2;
-                return (i / (moves.length - 1)) * (w - 16) + 8;
-            };
-            const yForEval = (ev) => {
-                const clamped = clampEval(ev);
-                return midY - (clamped / 10) * (midY - 8);
-            };
-
-            // Filled area under evaluation curve
             ctx.beginPath();
             ctx.moveTo(xForIndex(0), midY);
-            moves.forEach((m, i) => {
-                ctx.lineTo(xForIndex(i), yForEval(m.evaluation));
-            });
+            moves.forEach((m, i) => ctx.lineTo(xForIndex(i), yForEval(m.evaluation)));
             ctx.lineTo(xForIndex(moves.length - 1), midY);
             ctx.closePath();
             ctx.fillStyle = "rgba(100, 222, 233, 0.24)";
             ctx.fill();
 
-            // Evaluation line
             ctx.beginPath();
             moves.forEach((m, i) => {
                 const x = xForIndex(i);
@@ -558,7 +488,6 @@
             ctx.lineWidth = 2;
             ctx.stroke();
 
-            // Highlight Blunders, Mistakes, and Best moves on the curve
             moves.forEach((m, i) => {
                 if (["Blunder", "Mistake", "Inaccuracy", "Best"].includes(m.classification)) {
                     const x = xForIndex(i);
@@ -570,7 +499,6 @@
                 }
             });
 
-            // Current move vertical cursor & active point
             const curX = xForIndex(cur);
             const curY = yForEval(moves[cur].evaluation);
             ctx.strokeStyle = "#ffffff";
@@ -595,8 +523,7 @@
                 const rect = evalCanvas.getBoundingClientRect();
                 const clickX = e.clientX - rect.left;
                 const ratio = Math.max(0, Math.min(1, (clickX - 8) / Math.max(1, rect.width - 16)));
-                const targetIdx = Math.round(ratio * (moves.length - 1));
-                selectMove(targetIdx);
+                selectMove(Math.round(ratio * (moves.length - 1)));
             });
         }
 
@@ -608,21 +535,12 @@
 
         function applyBoardTileAndBadge(m) {
             document.querySelectorAll("#analysisBoard [class*='square-']").forEach(sq => {
-                sq.classList.remove(
-                    "tile-origin",
-                    "tile-Best",
-                    "tile-Excellent",
-                    "tile-Good",
-                    "tile-Inaccuracy",
-                    "tile-Mistake",
-                    "tile-Blunder"
-                );
+                sq.classList.remove("tile-origin", "tile-Best", "tile-Excellent", "tile-Good", "tile-Inaccuracy", "tile-Mistake", "tile-Blunder");
             });
             document.querySelectorAll("#analysisBoard .board-badge").forEach(b => b.remove());
 
             if (!m) return;
             const cls = m.classification || "Good";
-
             if (m.from) {
                 const fromEl = document.querySelector(`#analysisBoard .square-${m.from}`);
                 if (fromEl) fromEl.classList.add("tile-origin");
@@ -677,19 +595,16 @@
             applyBoardTileAndBadge(m);
             drawEvalChart();
 
-            document.getElementById("spotMoveHeader").textContent =
-                `Move ${m.move_number} (${m.color}): ${m.move}`;
+            document.getElementById("spotMoveHeader").textContent = `Move ${m.move_number} (${m.color}): ${m.move}`;
             const badge = document.getElementById("spotClassBadge");
             badge.textContent = `${sym} ${cls}`;
             badge.className = `cls-badge cls-${cls}`;
 
-            document.getElementById("spotAiExplanation").textContent =
-                moveExplanations[cur] || buildShortFallbackNote(m);
+            document.getElementById("spotAiExplanation").textContent = moveExplanations[cur] || buildShortFallbackNote(m);
             document.getElementById("spotBestMove").textContent = m.best_move || "-";
             const evalVal = typeof m.evaluation === "number" ? (m.evaluation >= 0 ? `+${m.evaluation.toFixed(2)}` : m.evaluation.toFixed(2)) : "0.00";
             document.getElementById("spotEval").textContent = evalVal;
-            document.getElementById("evalGraphReadout").textContent =
-                `Move ${m.move_number} (${m.color}): ${evalVal}`;
+            document.getElementById("evalGraphReadout").textContent = `Move ${m.move_number} (${m.color}): ${evalVal}`;
 
             const lineEl = document.getElementById("spotBestLine");
             lineEl.innerHTML = "";
@@ -710,12 +625,8 @@
             }
 
             const items = document.querySelectorAll(".move-item");
-            items.forEach((el, idx) => {
-                el.classList.toggle("active", idx === cur);
-            });
-            if (items[cur]) {
-                items[cur].scrollIntoView({ block: "nearest", behavior: "smooth" });
-            }
+            items.forEach((el, idx) => el.classList.toggle("active", idx === cur));
+            if (items[cur]) items[cur].scrollIntoView({ block: "nearest", behavior: "smooth" });
         }
 
         document.getElementById("firstMoveBtn").addEventListener("click", () => selectMove(0));
@@ -730,7 +641,6 @@
 
         if (moves.length) selectMove(0);
 
-        // Save accuracy-based Coach Rating back to games.html badge
         (function () {
             const username = "{{ username or 'guest' }}".toLowerCase();
             const key = "{{ game_url or (opponent ~ '_' ~ (game_index | default(0))) }}";
@@ -747,7 +657,14 @@
                 tier: acc >= 82 ? "elite" : (acc >= 68 ? "solid" : "rough"),
                 label: `${Math.round(acc)}% Acc`
             };
-            try { localStorage.setItem(storageKey, JSON.stringify(map)); } catch (e) {}
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(map));
+                fetch("/api/account/progress", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ progress: { [storageKey]: map } })
+                }).catch(() => {});
+            } catch (e) {}
         })();
     </script>
 </body>
