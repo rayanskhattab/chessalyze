@@ -227,6 +227,8 @@
     </style>
 </head>
 <body>
+    {% set active_stage = stage | default(report.stage | default(1)) %}
+    {% set safe_live_rating = live_rating | default(report.current_rating | default(1000)) %}
 
     <nav>
         <a href="/">Home</a>
@@ -249,18 +251,18 @@
                 <div class="elo-top-row">
                     <div>
                         <div style="font-size:0.78rem; color:#64dee9; text-transform:uppercase; letter-spacing:0.06em; font-weight:800;" id="stageBadgeLabel">
-                            Stage {{ stage }} Curriculum · {{ report.record_summary }}
+                            Stage {{ active_stage }} Curriculum · {{ report.record_summary }}
                         </div>
                         <div style="font-size:1.3rem; font-weight:800; color:#fff; margin-top:2px;">
-                            Current Rating: <span style="color:#64dee9;" id="liveRatingText">{{ live_rating }}</span>
-                            → Goal: <span style="color:#4ade80;" id="goalRatingText">{{ report.suggested_target_elo }}</span>
+                            Current Rating: <span style="color:#64dee9;" id="liveRatingText">{{ safe_live_rating }}</span>
+                            → Goal: <span style="color:#4ade80;" id="goalRatingText">{{ report.suggested_target_elo | default(safe_live_rating + 100) }}</span>
                         </div>
                     </div>
 
                     <div class="elo-controls">
                         <label for="targetEloInput" style="font-size:0.85rem; color:#cbd5e1; font-weight:600;">Target Elo:</label>
                         <input type="number" id="targetEloInput" class="elo-input" step="50" min="300" max="3200">
-                        <a href="/scout?refresh=1&stage={{ stage }}" class="scout-btn" id="refreshGamesLink">🔄 Check New Games</a>
+                        <a href="/scout?refresh=1&stage={{ active_stage }}" class="scout-btn" id="refreshGamesLink">🔄 Check New Games</a>
                         <a href="/puzzles" class="scout-btn primary">Practice Tactics ▶</a>
                     </div>
                 </div>
@@ -278,14 +280,14 @@
             <div class="stage-next-banner" id="nextStageBanner">
                 <div>
                     <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline">
-                        🎉 Stage {{ stage }} Lessons Completed!
+                        🎉 Stage {{ active_stage }} Lessons Completed!
                     </div>
                     <div style="font-size:0.88rem; color:#cbd5e1; margin-top:3px;" id="nextStageSubtext">
                         You're still climbing toward your target rating. Generate 4 deeper, next-level lessons from your latest games.
                     </div>
                 </div>
                 <button type="button" class="scout-btn success" id="generateNextStageBtn">
-                    🚀 Generate Stage {{ stage + 1 }} Lessons
+                    🚀 Generate Stage {{ active_stage + 1 }} Lessons
                 </button>
             </div>
         </div>
@@ -344,7 +346,7 @@
     </div>
 
     <script id="scout-data" type="application/json">{{ report | tojson }}</script>
-    <script id="scout-meta" type="application/json">{"username": "{{ username }}", "liveRating": {{ live_rating }}, "stage": {{ stage }}}</script>
+    <script id="scout-meta" type="application/json">{"username": "{{ username }}", "liveRating": {{ safe_live_rating }}, "stage": {{ active_stage }}}</script>
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
