@@ -16,8 +16,62 @@ from google import genai
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from pydantic import BaseModel
+import hashlib
 
 app = Flask(__name__)
+USER_DATA_DIR = os.path.join(CACHE_DIR, "users")
+AI_CACHE_DIR = os.path.join(CACHE_DIR, "ai_responses")
+os.makedirs(USER_DATA_DIR, exist_ok=True)
+os.makedirs(AI_CACHE_DIR, exist_ok=True)
+
+
+def _user_file_path(google_sub):
+    safe_id = hashlib.sha256(str(google_sub).encode("utf-8")).hexdigest()[:24]
+    return os.path.join(USER_DATA_DIR, f"{safe_id}.json")
+
+
+def load_account_data(google_sub):
+    if not google_sub:
+        return {}
+    path = _user_file_path(google_sub)
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def save_account_data(google_sub, data):
+    if not google_sub:
+        return
+    path = _user_file_path(google_sub)
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except Exception as e:
+        print("Account save warning:", repr(e))
+
+
+def get_cached_ai_json(cache_key):
+    path = os.path.join(AI_CACHE_DIR, f"{cache_key}.json")
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return None
+    return None
+
+
+def set_cached_ai_json(cache_key, payload):
+    path = os.path.join(AI_CACHE_DIR, f"{cache_key}.json")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
+    except Exception:
+        pass
 
 # Vercel's /var/task filesystem is read-only; /tmp is writable on serverless functions
 if os.environ.get("VERCEL"):
@@ -109,7 +163,66 @@ class ScoutingReport(BaseModel):
     steps: list[ScoutStep]
     opening_notes: list[str]
     recommended_themes: list[str]
+@app.route("/auth/google", methods=["POST"])
+def auth_google():
+    token = (request.json or {}).get("credential")
+    if not token or not GOOGLE_CLIENT_ID:
+        return jsonify({"status": "error", "message": "Missing token or client ID"}), 400
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            token,
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID
+        )
+        google_sub = idinfo["sub"]
+        session["user"] = {
+            "id": google_sub,
+            "name": idinfo.get("name"),
+            "email": idinfo.get("email"),
+            "picture": idinfo.get("picture")
+        }
 
+        account = load_account_data(google_sub)
+        if account.get("chess_username") and not session.get("chess_username"):
+            session["chess_username"] = account["chess_username"]
+        elif session.get("chess_username"):
+            account["chess_username"] = session["chess_username"]
+            save_account_data(google_sub, account)
+
+        return jsonify({
+            "status": "ok",
+            "user": session["user"],
+            "chess_username": session.get("chess_username"),
+            "progress": account.get("progress", {})
+        })
+    except ValueError:
+        return jsonify({"status": "error"}), 401
+
+
+@app.route("/api/account/progress", methods=["GET", "POST"])
+def account_progress():
+    user = session.get("user")
+    if not user:
+        return jsonify({"signed_in": False, "progress": {}})
+
+    google_sub = user["id"]
+    account = load_account_data(google_sub)
+
+    if request.method == "POST":
+        incoming = (request.json or {}).get("progress", {})
+        progress = account.get("progress", {})
+        progress.update(incoming)
+        account["progress"] = progress
+        if session.get("chess_username"):
+            account["chess_username"] = session["chess_username"]
+        save_account_data(google_sub, account)
+
+    return jsonify({
+        "signed_in": True,
+        "user": user,
+        "chess_username": account.get("chess_username") or session.get("chess_username"),
+        "progress": account.get("progress", {})
+    })
 @app.route("/favicon.ico")
 def favicon():
     return redirect("/static/chessalyzelogo.png")
@@ -216,12 +329,17 @@ def classify_move(cp_loss):
 
 @app.route("/", methods=["GET", "POST"])
 def home():
+    
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         if username:
             session["chess_username"] = username
             return redirect("/")
-
+    if session.get("user"):
+    acc = load_account_data(session["user"]["id"])
+    acc["chess_username"] = username
+    save_account_data(session["user"]["id"], acc)
+    
     username = session.get("chess_username")
     if not username:
         return render_template("index.html", username=None)
@@ -246,6 +364,10 @@ def home():
 
 @app.route("/games", methods=["GET", "POST"])
 def games_list():
+    if session.get("user"):
+    acc = load_account_data(session["user"]["id"])
+    acc["chess_username"] = username
+    save_account_data(session["user"]["id"], acc)
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         if username:
@@ -569,6 +691,11 @@ def extract_pgn_context(pgn, username):
 
 
 def generate_coach_report(analysis, stats, accuracy, game_meta):
+    sig_raw = f"{game_meta.get('player_name')}|{game_meta.get('player_color')}|{len(analysis)}|" + "".join(m["move"] for m in analysis)
+    cache_key = "coach_" + hashlib.sha256(sig_raw.encode("utf-8")).hexdigest()[:24]
+    cached = get_cached_ai_json(cache_key)
+    if cached and cached.get("ai_available"):
+    return cached
     compact_moves = []
     for i, m in enumerate(analysis):
         entry = (
@@ -616,10 +743,11 @@ def generate_coach_report(analysis, stats, accuracy, game_meta):
             )
             data = json.loads(response.text)
             data["ai_available"] = True
+            set_cached_ai_json(cache_key, data)
             return data
         except Exception as e:
             print("GEMINI ERROR (" + model_name + "):", repr(e))
-
+            
     return {
         "ai_available": False,
         "summary": "The AI coach is temporarily busy. Engine analysis is loaded below.",
@@ -854,6 +982,15 @@ def evaluate_player_habits(games, username, stage=1):
 
 
 def generate_scouting_report(username, games, stage=1, target_elo=None, previous_titles=None):
+    latest_uuids = ",".join(g.get("uuid", "") for g in games[:10])
+    prev_sig = ",".join(sorted(previous_titles or []))
+    scout_raw = f"{username.lower()}|s{stage}|t{target_elo}|{latest_uuids}|{prev_sig}"
+    scout_key = "scout_" + hashlib.sha256(scout_raw.encode("utf-8")).hexdigest()[:24]
+
+    if not request.args.get("refresh"):
+        cached_scout = get_cached_ai_json(scout_key)
+    if cached_scout:
+        return cached_scout
     digest_text, record_str = build_25_game_digest(games, username)
     current_rating = extract_latest_rating(games, username)
     suggested_target = target_elo if target_elo else (((current_rating // 100) + 1) * 100)
@@ -901,7 +1038,7 @@ def generate_scouting_report(username, games, stage=1, target_elo=None, previous
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
-
+    set_cached_ai_json(scout_key, report_dict)
     for model_name in fallback_models:
         try:
             response = client.models.generate_content(
