@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_DIR = os.path.join(BASE_DIR, "analysis_cache")
+CACHE_DIR = "./analysis_cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
 
