@@ -368,6 +368,37 @@
             { name: "Legend Tier", icon: "👑", color: "#22c55e", ptsPerLevel: 550 }
         ];
 
+        async function fetchMorePuzzles(theme = "all") {
+    setStatus("⏳ Loading fresh verified puzzles...", "");
+    try {
+        const res = await fetch(`/api/puzzles/more?theme=${encodeURIComponent(theme)}`);
+        const data = await res.json();
+        const fresh = (data.puzzles || []).filter(np => !allPuzzles.some(op => op.id === np.id));
+        if (fresh.length > 0) {
+            allPuzzles.push(...fresh);
+            document.getElementById("countAll").textContent = allPuzzles.length;
+            return fresh;
+        }
+    } catch (e) {}
+    return [];
+}
+
+nextBtnEl.addEventListener("click", async () => {
+    if (currentIdx + 1 < filteredPuzzles.length) {
+        loadPuzzle(currentIdx + 1);
+        return;
+    }
+    const activeChip = document.querySelector(".filter-chip.active");
+    const theme = activeChip ? activeChip.dataset.filter : "all";
+    const fresh = await fetchMorePuzzles(theme);
+    if (fresh.length > 0) {
+        filteredPuzzles.push(...fresh);
+        loadPuzzle(currentIdx + 1);
+    } else if (filteredPuzzles.length > 0) {
+        loadPuzzle(0);
+    }
+});
+        
         function loadProgress() {
             try {
                 const raw = localStorage.getItem(storageKey);
