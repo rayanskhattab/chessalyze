@@ -83,6 +83,7 @@ class ScoutStep(BaseModel):
 
 
 class CurriculumLesson(BaseModel):
+    order: int
     phase: str
     title: str
     habit_key: str
@@ -92,12 +93,14 @@ class CurriculumLesson(BaseModel):
     color: str
     opponent: str
     move_san: str
+    core_concept: str
     lesson_explanation: str
     action_checklist: list[str]
     elo_impact: str
 
 
 class ScoutingReport(BaseModel):
+    stage: int
     overall_summary: str
     record_summary: str
     current_rating: int
@@ -266,7 +269,6 @@ def switch_player():
 
 
 def quick_static_eval_white_cp(board):
-    """Instant 1ms fallback evaluator when cloud eval has no cached position."""
     if board.is_checkmate():
         return -1000 if board.turn == chess.WHITE else 1000
     if board.is_stalemate() or board.is_insufficient_material():
@@ -286,7 +288,6 @@ def quick_static_eval_white_cp(board):
 
 
 def fetch_fast_cloud_eval(fen):
-    """Queries Lichess Cloud Eval (~80ms, 1.5s strict timeout) and falls back to instant local eval."""
     board = chess.Board(fen)
     try:
         res = eval_session.get(
@@ -596,8 +597,8 @@ def generate_coach_report(analysis, stats, accuracy, game_meta):
     )
 
     fallback_models = [
-        "gemini-3.5-flash-lite",
         "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
 
@@ -744,8 +745,8 @@ def extract_latest_rating(games, username):
     return 1000
 
 
-def evaluate_player_habits(games, username):
-    """Checks the player's last 10 games for concrete habits and returns completion stats."""
+def evaluate_player_habits(games, username, stage=1):
+    """Checks the player's last 10 games for concrete habits; higher stages raise consistency targets."""
     recent = games[:10]
     if not recent:
         return {}
@@ -807,33 +808,54 @@ def evaluate_player_habits(games, username):
             endgame_king_games += 1
 
     total = max(1, len(recent))
+    bonus = min(2, max(0, stage - 1))
     return {
-        "early_castling": {"count": early_castle_games, "total": total, "target": 6, "completed": early_castle_games >= 6},
-        "develop_minors": {"count": fast_dev_games, "total": total, "target": 6, "completed": fast_dev_games >= 6},
-        "central_control": {"count": central_games, "total": total, "target": 7, "completed": central_games >= 7},
-        "rook_activity": {"count": active_rook_games, "total": total, "target": 6, "completed": active_rook_games >= 6},
-        "endgame_king_activity": {"count": endgame_king_games, "total": total, "target": 5, "completed": endgame_king_games >= 5},
-        "low_blunders": {"count": clean_games, "total": total, "target": 5, "completed": clean_games >= 5},
+        "early_castling": {"count": early_castle_games, "total": total, "target": min(9, 6 + bonus), "completed": early_castle_games >= min(9, 6 + bonus)},
+        "develop_minors": {"count": fast_dev_games, "total": total, "target": min(9, 6 + bonus), "completed": fast_dev_games >= min(9, 6 + bonus)},
+        "central_control": {"count": central_games, "total": total, "target": min(9, 7 + bonus), "completed": central_games >= min(9, 7 + bonus)},
+        "rook_activity": {"count": active_rook_games, "total": total, "target": min(9, 6 + bonus), "completed": active_rook_games >= min(9, 6 + bonus)},
+        "endgame_king_activity": {"count": endgame_king_games, "total": total, "target": min(8, 5 + bonus), "completed": endgame_king_games >= min(8, 5 + bonus)},
+        "low_blunders": {"count": clean_games, "total": total, "target": min(8, 5 + bonus), "completed": clean_games >= min(8, 5 + bonus)},
     }
 
 
-def generate_scouting_report(username, games):
+def generate_scouting_report(username, games, stage=1, target_elo=None, previous_titles=None):
     digest_text, record_str = build_25_game_digest(games, username)
     current_rating = extract_latest_rating(games, username)
-    suggested_target = ((current_rating // 100) + 1) * 100
+    suggested_target = target_elo if target_elo else (((current_rating // 100) + 1) * 100)
+
+    stage_focus = {
+        1: "Stage 1 (Foundations): Eliminate early opening blunders, develop pieces rapidly, castle safely, and convert winning endgames.",
+        2: "Stage 2 (Intermediate Mastery): Build pawn breaks, seize open files with rooks, punish passive opponents, and master king-and-pawn opposition.",
+        3: "Stage 3 (Advanced Climbing): Deeper calculation, prophylactic moves, piece coordination, and clinical endgame technique."
+    }.get(stage, f"Stage {stage} (High-Rating Refinement): Deeper strategic planning, prophylaxis, and razor-sharp tactical conversion.")
+
+    avoid_note = ""
+    if previous_titles:
+        avoid_note = (
+            "IMPORTANT: The player ALREADY completed these prior lessons: "
+            + ", ".join(previous_titles)
+            + ". Generate 4 BRAND-NEW, deeper lessons with different concepts and different game examples!\n"
+        )
 
     prompt = (
-        "You are an elite chess coach building a personalized Elo-climbing curriculum for "
+        "You are an elite chess coach building Stage " + str(stage) + " of an ordered, step-by-step Elo-climbing curriculum for "
         + username + " (Current Rating: " + str(current_rating)
         + ", Target Elo Goal: " + str(suggested_target) + ").\n"
+        + "Stage Focus: " + stage_focus + "\n"
+        + avoid_note
         + "Overall Record: " + record_str + ".\n\n"
         + "Review the 25 games below and create:\n"
-        + "1) 'lessons': EXACTLY 4 structured lessons—one for each phase: 'Opening', 'Middlegame', 'Endgame', and 'Tactics'.\n"
+        + "1) 'lessons': EXACTLY 4 ORDERED lessons in strict progression order:\n"
+        + "   - order=1, phase='Opening'\n"
+        + "   - order=2, phase='Tactics'\n"
+        + "   - order=3, phase='Middlegame'\n"
+        + "   - order=4, phase='Endgame'\n"
         + "   Each lesson MUST:\n"
         + "   - Point to a real Game # (1 to " + str(len(games)) + "), exact move_number, color, opponent, and move_san from the games below.\n"
         + "   - Pick the matching habit_key from ['early_castling', 'develop_minors', 'central_control', 'rook_activity', 'endgame_king_activity', 'low_blunders'].\n"
         + "   - State a measurable 'habit_goal' (e.g., 'Castle before move 10 in at least 6 of your next 10 games').\n"
-        + "   - Give a clear 2-sentence 'lesson_explanation', 3 concrete 'action_checklist' rules, and a short 'elo_impact' note.\n"
+        + "   - Give a concise 'core_concept' (1 sentence rule to memorize), a rich 3-sentence 'lesson_explanation' teaching WHY the move/plan works, 3 concrete 'action_checklist' rules, and an 'elo_impact' estimate.\n"
         + "2) 'steps': 4 pivotal game highlights (2 Strengths, 2 Weaknesses) with exact Game #, move_number, color, and move_san.\n"
         + "3) 'opening_notes': 3 short takeaways about " + username + "'s White and Black openings.\n"
         + "4) 'recommended_themes': 3 tactical themes from ['Fork', 'Pin', 'Discovered Attack', 'Back-Rank Mate', 'Hanging Piece', 'Endgame'].\n\n"
@@ -857,9 +879,13 @@ def generate_scouting_report(username, games):
                 },
             )
             data = json.loads(response.text)
+            data["stage"] = stage
             data["current_rating"] = current_rating
             data["suggested_target_elo"] = suggested_target
-            data["lessons"] = enrich_scout_steps_with_boards(data.get("lessons", []), games, username)
+            raw_lessons = sorted(data.get("lessons", []), key=lambda x: x.get("order", 99))
+            for idx_l, l in enumerate(raw_lessons, start=1):
+                l["order"] = idx_l
+            data["lessons"] = enrich_scout_steps_with_boards(raw_lessons, games, username)
             data["steps"] = enrich_scout_steps_with_boards(data.get("steps", []), games, username)
             data["ai_available"] = True
             return data
@@ -868,6 +894,7 @@ def generate_scouting_report(username, games):
 
     return {
         "ai_available": False,
+        "stage": stage,
         "overall_summary": "The AI coach is temporarily busy. Please try again in a moment.",
         "record_summary": record_str,
         "current_rating": current_rating,
@@ -1064,7 +1091,6 @@ VERIFIED_PUZZLE_BANK = [
 
 
 def parse_lichess_puzzle_payload(data):
-    """Converts a Lichess /api/puzzle/daily JSON payload into a verified board state + UCI solution."""
     puzzle = data.get("puzzle", {})
     game = data.get("game", {})
     pgn_moves = game.get("pgn", "").split()
@@ -1274,7 +1300,6 @@ def build_recommended_puzzles(username, games, scout_report=None):
 
 
 def fetch_verified_puzzle_batch(count=8, theme=None):
-    """Always returns verified, playable puzzles immediately (Lichess Daily + Chess.com Daily + verified bank)."""
     results = []
     seen_ids = set()
 
@@ -1435,23 +1460,41 @@ def scout_games():
     if not games:
         return redirect("/")
 
+    stage = max(1, int(request.args.get("stage", 1) or 1))
+    target_elo_arg = request.args.get("target_elo", "")
+    target_elo = int(target_elo_arg) if target_elo_arg.isdigit() else None
+
     sample = games[:25]
     latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
     safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
     safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_curriculum_{safe_latest}.json")
+    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{stage}_{safe_latest}.json")
+
+    previous_titles = []
+    if stage > 1:
+        for prev_s in range(1, stage):
+            prev_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{prev_s}_{safe_latest}.json")
+            if os.path.exists(prev_path):
+                try:
+                    with open(prev_path) as pf:
+                        prev_data = json.load(pf)
+                        previous_titles.extend([l.get("title", "") for l in prev_data.get("lessons", [])])
+                except Exception:
+                    pass
 
     if os.path.exists(cache_path) and request.args.get("refresh") != "1":
         with open(cache_path) as f:
             report = json.load(f)
     else:
-        report = generate_scouting_report(username, sample)
+        report = generate_scouting_report(
+            username, sample, stage=stage, target_elo=target_elo, previous_titles=previous_titles
+        )
         if report.get("ai_available"):
             with open(cache_path, "w") as f:
                 json.dump(report, f)
 
     live_rating = extract_latest_rating(sample, username)
-    habit_status = evaluate_player_habits(sample, username)
+    habit_status = evaluate_player_habits(sample, username, stage=stage)
 
     for lesson in report.get("lessons", []):
         h_key = lesson.get("habit_key", "low_blunders")
@@ -1464,8 +1507,57 @@ def scout_games():
         username=username,
         game_count=len(sample),
         live_rating=live_rating,
+        stage=stage,
         report=report
     )
+
+
+@app.route("/api/scout/next-stage", methods=["POST"])
+def api_scout_next_stage():
+    username = session.get("chess_username")
+    if not username:
+        return jsonify({"error": "Not logged in"}), 401
+
+    payload = request.get_json(silent=True) or {}
+    next_stage = max(2, int(payload.get("next_stage", 2)))
+    target_elo = payload.get("target_elo")
+    previous_titles = payload.get("previous_titles", [])
+
+    _GAMES_CACHE.pop(username.lower(), None)
+    games = get_recent_games(username)
+    if not games:
+        return jsonify({"error": "No games found"}), 400
+
+    sample = games[:25]
+    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
+    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
+    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
+    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{next_stage}_{safe_latest}.json")
+
+    report = generate_scouting_report(
+        username,
+        sample,
+        stage=next_stage,
+        target_elo=int(target_elo) if target_elo else None,
+        previous_titles=previous_titles
+    )
+    if report.get("ai_available"):
+        with open(cache_path, "w") as f:
+            json.dump(report, f)
+
+    live_rating = extract_latest_rating(sample, username)
+    habit_status = evaluate_player_habits(sample, username, stage=next_stage)
+    for lesson in report.get("lessons", []):
+        h_key = lesson.get("habit_key", "low_blunders")
+        lesson["habit_progress"] = habit_status.get(
+            h_key, {"count": 0, "total": 10, "target": 6, "completed": False}
+        )
+
+    return jsonify({
+        "stage": next_stage,
+        "live_rating": live_rating,
+        "report": report
+    })
 
 
 @app.route("/api/puzzles/more")
@@ -1488,7 +1580,7 @@ def puzzles_page():
         safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
         latest_uuid = games[0].get("uuid", "latest") if games else "none"
         safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-        scout_cache = os.path.join(CACHE_DIR, f"{safe_user}_scout_curriculum_{safe_latest}.json")
+        scout_cache = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage1_{safe_latest}.json")
 
         scout_report = None
         if os.path.exists(scout_cache):
