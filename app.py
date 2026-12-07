@@ -61,6 +61,12 @@ class ScoutingReport(BaseModel):
     steps: list[ScoutStep]
     opening_notes: list[str]
 
+class ScoutingReport(BaseModel):
+    overall_summary: str
+    record_summary: str
+    steps: list[ScoutStep]
+    opening_notes: list[str]
+    recommended_themes: list[str]
 
 @app.context_processor
 def inject_google_client_id():
