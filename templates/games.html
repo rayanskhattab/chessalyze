@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Recent Games - Chessalyze</title>
     <style>
         .ui-icon {
@@ -13,7 +14,6 @@
             vertical-align: middle;
             flex-shrink: 0;
         }
-        /* Constrained compact container so games do not span full screen */
         .games-container {
             max-width: 760px;
             margin: 22px auto 40px auto;
@@ -73,7 +73,6 @@
         .res-loss { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid #ef4444; }
         .res-draw { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid #64748b; }
 
-        /* Coach Rating Pill for Analyzed Games */
         .coach-rating-pill {
             display: inline-flex;
             align-items: center;
@@ -115,9 +114,7 @@
             align-items: center;
             gap: 6px;
         }
-        .analyze-btn:hover {
-            opacity: 0.92;
-        }
+        .analyze-btn:hover { opacity: 0.92; }
         .analyze-btn.reanalyze {
             background: #20242e;
             color: #e2e8f0;
@@ -135,6 +132,32 @@
         <a href="/games" class="active">Games</a>
         <a href="/scout">25-Game Scout</a>
         <a href="/puzzles">Puzzles</a>
+
+        <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+            {% if session.get('user') %}
+                <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
+                     style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
+                    {{ session['user'].get('name', 'Signed In') }}
+                </span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
+                    Sign Out
+                </a>
+            {% elif google_client_id %}
+                <div id="g_id_onload"
+                     data-client_id="{{ google_client_id }}"
+                     data-callback="handleGoogleCredential"
+                     data-auto_prompt="false">
+                </div>
+                <div class="g_id_signin"
+                     data-type="standard"
+                     data-size="medium"
+                     data-theme="filled_black"
+                     data-text="signin_with"
+                     data-shape="pill">
+                </div>
+            {% endif %}
+        </div>
     </nav>
 
     <div class="page-wrapper">
@@ -146,69 +169,6 @@
         </header>
 
         <div class="games-container">
-        <!-- Add inside <head> -->
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-
-<!-- Add inside <nav> on the right side -->
-<div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% elif google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-    {% endif %}
-</div>
-
-<script>
-    async function handleGoogleCredential(response) {
-        try {
-            const res = await fetch("/auth/google", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ credential: response.credential })
-            });
-            const data = await res.json();
-            if (data.status === "ok") {
-                if (data.progress) {
-                    Object.entries(data.progress).forEach(([k, v]) => {
-                        try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
-                    });
-                }
-                window.location.reload();
-            }
-        } catch (err) {
-            console.error("Google sign-in error:", err);
-        }
-    }
-
-    // Helper for scout.html, puzzles.html, and games.html to push progress to the signed-in Google account
-    window.syncProgressToAccount = async function (key, valueObj) {
-        try {
-            await fetch("/api/account/progress", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ progress: { [key]: valueObj } })
-            });
-        } catch (e) {}
-    };
-</script>
             {% if not username %}
             <div class="game-row-card" style="justify-content:center; padding:26px;">
                 <form method="POST" action="/games" style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -216,7 +176,6 @@
                            style="background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 13px; width:240px;">
                     <button type="submit" class="analyze-btn">Load Games</button>
                 </form>
-            
             </div>
             {% else %}
             <div class="games-header-bar">
@@ -234,9 +193,7 @@
                      data-game-key="{{ game_key }}"
                      data-opponent="{{ g.opponent }}"
                      data-opp-rating="{{ g.opponent_rating | default(1000) }}"
-                     data-result="{{ g.result }}"
-                     data-server-coach="{{ g.coach_rating | default('') }}"
-                     data-server-acc="{{ g.accuracy | default('') }}">
+                     data-result="{{ g.result }}">
 
                     <div class="game-info-left">
                         {% if g.result == 'win' %}
@@ -253,16 +210,14 @@
                                 <span style="color:#94a3b8; font-weight:500; font-size:0.84rem;">({{ g.opponent_rating }})</span>
                             </div>
                             <div style="color:#94a3b8; font-size:0.78rem; margin-top:2px;">
-                                {{ g.time_class | capitalize }}{% if g.end_time %} · Game #{{ loop.index }}{% endif %}
+                                {{ g.time_class | capitalize }} · Game #{{ loop.index }}
                             </div>
                         </div>
                     </div>
 
                     <div class="game-actions-right">
-                        <!-- Coach Rating Badge (Populated if server or localStorage has analysis) -->
                         <span class="coach-rating-pill" style="display:none;" data-coach-badge></span>
 
-                        <!-- Routes directly to /analysis (analysis.html) -->
                         <form method="POST" action="/analysis" style="margin:0;" class="analyze-game-form">
                             <input type="hidden" name="pgn" value="{{ g.pgn }}">
                             <input type="hidden" name="game_index" value="{{ loop.index0 }}">
@@ -284,6 +239,25 @@
     </div>
 
     <script>
+        async function handleGoogleCredential(response) {
+            try {
+                const res = await fetch("/auth/google", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ credential: response.credential })
+                });
+                const data = await res.json();
+                if (data.status === "ok") {
+                    if (data.progress) {
+                        Object.entries(data.progress).forEach(([k, v]) => {
+                            try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
+                        });
+                    }
+                    window.location.reload();
+                }
+            } catch (err) {}
+        }
+
         (function () {
             const username = "{{ username or 'guest' }}".toLowerCase();
             const storageKey = "chessalyze_analyzed_games_" + username;
@@ -295,19 +269,15 @@
             function saveMap() {
                 try {
                     localStorage.setItem(storageKey, JSON.stringify(analyzedMap));
+                    fetch("/api/account/progress", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ progress: { [storageKey]: analyzedMap } })
+                    }).catch(() => {});
                 } catch (e) {}
             }
 
-            function estimateCoachRating(oppRating, result, serverCoach, serverAcc) {
-                if (serverCoach && !isNaN(parseInt(serverCoach, 10))) {
-                    const c = parseInt(serverCoach, 10);
-                    return { rating: c, tier: c >= oppRating + 75 ? "elite" : (c >= oppRating - 50 ? "solid" : "rough"), label: c >= oppRating + 75 ? "Strong" : (c >= oppRating - 50 ? "Solid" : "Needs Review") };
-                }
-                if (serverAcc && !isNaN(parseFloat(serverAcc))) {
-                    const acc = parseFloat(serverAcc);
-                    const est = Math.round(oppRating + (acc - 72) * 8);
-                    return { rating: est, tier: acc >= 82 ? "elite" : (acc >= 68 ? "solid" : "rough"), label: `${Math.round(acc)}% Acc` };
-                }
+            function estimateCoachRating(oppRating, result) {
                 const base = parseInt(oppRating, 10) || 1000;
                 if (result === "win") {
                     return { rating: base + 120, tier: "elite", label: "Strong" };
@@ -324,12 +294,6 @@
                 const key = card.dataset.gameKey;
                 const oppRating = card.dataset.oppRating;
                 const result = card.dataset.result;
-                const serverCoach = card.dataset.serverCoach;
-                const serverAcc = card.dataset.serverAcc;
-
-                if (serverCoach || serverAcc) {
-                    analyzedMap[key] = estimateCoachRating(oppRating, result, serverCoach, serverAcc);
-                }
 
                 const badge = card.querySelector("[data-coach-badge]");
                 const btn = card.querySelector("[data-analyze-btn]");
@@ -349,7 +313,7 @@
                 if (form) {
                     form.addEventListener("submit", () => {
                         if (!analyzedMap[key]) {
-                            analyzedMap[key] = estimateCoachRating(oppRating, result, serverCoach, serverAcc);
+                            analyzedMap[key] = estimateCoachRating(oppRating, result);
                             saveMap();
                         }
                         btn.querySelector("span").textContent = "Analyzing...";
@@ -357,7 +321,6 @@
                 }
             });
 
-            saveMap();
             const summaryTag = document.getElementById("analyzedSummaryTag");
             if (summaryTag && analyzedCount > 0) {
                 summaryTag.textContent = `${analyzedCount} game${analyzedCount === 1 ? "" : "s"} analyzed`;
