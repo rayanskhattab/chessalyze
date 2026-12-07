@@ -1392,7 +1392,17 @@ def analysis(game_index=None):
         return redirect(url_for("games"))
 
     # 2. Run your existing PGN / engine / AI analysis function on pgn_text
-    analysis_moves, accuracy, coach = analyze_pgn(pgn_text, username=username)
+    # Replace analyze_pgn(...) with your actual analyze_game(...) function:
+    result_data = analyze_game(pgn_text, username)
+
+    # If analyze_game returns a tuple (analysis_moves, accuracy, coach):
+    if isinstance(result_data, tuple):
+        analysis_moves, accuracy, coach = result_data
+    # If analyze_game returns a dict:
+    else:
+        analysis_moves = result_data.get("analysis", [])
+        accuracy = result_data.get("accuracy", 0)
+        coach = result_data.get("coach", {})
 
     return render_template(
         "analysis.html",
