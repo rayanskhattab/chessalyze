@@ -254,7 +254,150 @@ def analyze_game(pgn):
     game = chess.pgn.read_game(StringIO(pgn))
     board = game.board()
     moves = list(game.mainline_moves())
-    positions = []
+
+    # Path A: Local Stockfish binary available (Render / Local machine)
+    if engine is not None:
+        positions = []
+        for move in moves:
+            info = engine.analyse(board, chess.engine.Limit(time=0.015))
+            pv_moves = info.get("pv", [])
+            best_move = pv_moves[0]
+
+            pv_board = board.copy()
+            best_line = []
+            for pv_m in pv_moves[:4]:
+                pv_san = pv_board.san(pv_m)
+                pv_from = chess.square_name(pv_m.from_square)
+                pv_to = chess.square_name(pv_m.to_square)
+                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
+                pv_num = pv_board.fullmove_number
+                pv_board.push(pv_m)
+                best_line.append({
+                    "move_number": pv_num,
+                    "color": pv_color,
+                    "move": pv_san,
+                    "fen": pv_board.fen(),
+                    "from": pv_from,
+                    "to": pv_to,
+                })
+
+            positions.append({
+                "fen": board.fen(),
+                "turn": board.turn,
+                "san": board.san(move),
+                "best_san": board.san(best_move),
+                "best_line": best_line,
+                "best_score": info["score"].pov(board.turn).score(mate_score=1000),
+                "white_score": info["score"].white().score(mate_score=1000),
+                "from": chess.square_name(move.from_square),
+                "to": chess.square_name(move.to_square),
+            })
+            board.push(move)
+
+        final_info = engine.analyse(board, chess.engine.Limit(time=0.015))
+        final_white_score = final_info["score"].white().score(mate_score=1000)
+
+        analysis = []
+        for i, pos in enumerate(positions):
+            move_number = i // 2 + 1
+            color = "White" if pos["turn"] == chess.WHITE else "Black"
+            after_white_score = (
+                positions[i + 1]["white_score"]
+                if i + 1 < len(positions)
+                else final_white_score
+            )
+            played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
+            cp_loss = max(pos["best_score"] - played_score, 0)
+            after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
+
+            analysis.append({
+                "move_number": move_number,
+                "color": color,
+                "move": pos["san"],
+                "best_move": pos["best_san"],
+                "best_line": pos["best_line"],
+                "best_score": pos["best_score"],
+                "played_score": played_score,
+                "cp_loss": cp_loss,
+                "classification": classify_move(cp_loss),
+                "fen": after_fen,
+                "evaluation": after_white_score / 100,
+                "from": pos["from"],
+                "to": pos["to"],
+            })
+        return analysis
+
+    # Path B: Serverless Vercel environment (Lichess Cloud Eval + instant fallback)
+    fens = [board.fen()]
+    step_meta = []
+    for move in moves:
+        step_meta.append({
+            "fen": board.fen(),
+            "turn": board.turn,
+            "san": board.san(move),
+            "from": chess.square_name(move.from_square),
+            "to": chess.square_name(move.to_square),
+        })
+        board.push(move)
+        fens.append(board.fen())
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        eval_results = list(pool.map(fetch_fast_cloud_eval, fens))
+
+    analysis = []
+    for i, pos in enumerate(step_meta):
+        before_data = eval_results[i]
+        after_data = eval_results[i + 1]
+
+        before_white_cp = before_data["white_cp"]
+        after_white_cp = after_data["white_cp"]
+
+        best_score = before_white_cp if pos["turn"] == chess.WHITE else -before_white_cp
+        played_score = after_white_cp if pos["turn"] == chess.WHITE else -after_white_cp
+        cp_loss = max(best_score - played_score, 0)
+
+        pv_uci = before_data.get("continuationArr", [])[:4]
+        pv_board = chess.Board(pos["fen"])
+        best_line = []
+        for uci_str in pv_uci:
+            try:
+                pv_m = chess.Move.from_uci(uci_str)
+                if pv_m not in pv_board.legal_moves:
+                    break
+                pv_san = pv_board.san(pv_m)
+                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
+                pv_num = pv_board.fullmove_number
+                pv_board.push(pv_m)
+                best_line.append({
+                    "move_number": pv_num,
+                    "color": pv_color,
+                    "move": pv_san,
+                    "fen": pv_board.fen(),
+                    "from": uci_str[:2],
+                    "to": uci_str[2:4],
+                })
+            except Exception:
+                break
+
+        best_san = best_line[0]["move"] if best_line else pos["san"]
+
+        analysis.append({
+            "move_number": i // 2 + 1,
+            "color": "White" if pos["turn"] == chess.WHITE else "Black",
+            "move": pos["san"],
+            "best_move": best_san,
+            "best_line": best_line,
+            "best_score": best_score,
+            "played_score": played_score,
+            "cp_loss": cp_loss,
+            "classification": classify_move(cp_loss),
+            "fen": fens[i + 1],
+            "evaluation": after_white_cp / 100.0,
+            "from": pos["from"],
+            "to": pos["to"],
+        })
+
+    return analysis
 
     for move in moves:
         info = engine.analyse(board, chess.engine.Limit(time=0.015))
@@ -1052,7 +1195,7 @@ def build_recommended_puzzles(username, games, scout_report=None):
         game = chess.pgn.read_game(StringIO(pgn))
         if not game:
             continue
-
+        
         headers = game.headers
         white_name = headers.get("White", "White")
         black_name = headers.get("Black", "Black")
@@ -1148,7 +1291,7 @@ def build_recommended_puzzles(username, games, scout_report=None):
                 board.push(played_move)
             continue
 
-        # 3. Serverless Vercel path (engine is None): check 1 midgame position per game via chess-api.com
+       # 3. Serverless Vercel path (engine is None): check 1 midgame position per game via fast cloud/local eval
         board = game.board()
         moves = list(game.mainline_moves())
         target_ply = 20 if is_white else 21
@@ -1156,17 +1299,17 @@ def build_recommended_puzzles(username, games, scout_report=None):
             for ply in range(target_ply):
                 board.push(moves[ply])
             played_move = moves[target_ply]
-            api_data = fetch_chess_api_eval(board.fen(), depth=10)
+            api_data = fetch_fast_cloud_eval(board.fen())
             if api_data:
-                best_uci = api_data.get("move") or (api_data.get("continuationArr") or [None])[0]
-                raw_eval = float(api_data.get("eval", 0.0))
-                best_cp = int(round(raw_eval * 100)) if is_white else int(round(-raw_eval * 100))
-                if best_uci and best_cp >= 180:
+                best_uci = api_data.get("move")
+                raw_white_cp = api_data.get("white_cp", 0)
+                best_cp = raw_white_cp if is_white else -raw_white_cp
+                if best_uci and best_cp >= 150:
                     try:
                         best_move = chess.Move.from_uci(best_uci)
                         if best_move in board.legal_moves:
                             theme = classify_tactic_theme(board, best_move)
-                            sol_uci = [u for u in api_data.get("continuationArr", [best_uci])[:3]]
+                            sol_uci = api_data.get("continuationArr", [best_uci])[:3]
                             best_san = board.san(best_move)
                             move_num = board.fullmove_number
                             missed = played_move != best_move
@@ -1189,15 +1332,6 @@ def build_recommended_puzzles(username, games, scout_report=None):
                             })
                     except Exception:
                         pass
-
-    mined.sort(key=lambda p: (not p.get("matches_scout", False)))
-
-    if mined:
-        with open(puzzle_cache, "w") as f:
-            json.dump(mined, f)
-
-    return mined
-
 @app.route("/puzzles")
 def puzzles_page():
     username = session.get("chess_username")
