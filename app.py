@@ -19,7 +19,7 @@ CACHE_DIR = os.path.join(BASE_DIR, "analysis_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
 
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID") or ""
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 stockfish_path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
