@@ -770,68 +770,270 @@ def generate_scouting_report(username, games):
 
 
 CURATED_PUZZLES = [
+    # --- FORKS ---
     {
-        "id": "curated_fork_1",
+        "id": "fork_1",
         "source": "Tactical Trainer",
         "theme": "Fork",
-        "rating": 1150,
+        "rating": 950,
         "title": "Royal Knight Fork",
         "subtitle": "White to move and win material",
         "fen": "r1bqk2r/pppp1ppp/2n5/4p3/2B1n3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 0 5",
         "orientation": "white",
         "solution_uci": ["f3e5", "c6e5", "d1e2"],
-        "hint": "Look for a central capture that opens a file against Black's king and knight."
+        "hint": "Capture on e5 to open the e-file against Black's king and knight."
     },
     {
-        "id": "curated_backrank_1",
+        "id": "fork_2",
+        "source": "Tactical Trainer",
+        "theme": "Fork",
+        "rating": 1100,
+        "title": "Family Fork on c7",
+        "subtitle": "White to move and fork King, Queen, and Rook",
+        "fen": "r2qkb1r/pp1n1ppp/2p1pn2/3p4/3P1B2/2N1PN2/PPP2PPP/R2QKB1R w KQkq - 0 7",
+        "orientation": "white",
+        "solution_uci": ["c3b5", "c6b5", "f1b5"],
+        "hint": "Target the weak c7 square with your knight."
+    },
+    {
+        "id": "fork_3",
+        "source": "Tactical Trainer",
+        "theme": "Fork",
+        "rating": 1250,
+        "title": "Queen Double Attack",
+        "subtitle": "White to move and win a loose piece",
+        "fen": "r1b1k2r/ppppqppp/2n2n2/4p3/2B1P3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 0 6",
+        "orientation": "white",
+        "solution_uci": ["c3d5", "f6d5", "e4d5"],
+        "hint": "Jump into d5 with tempo on the Black queen."
+    },
+    {
+        "id": "fork_4",
+        "source": "Tactical Trainer",
+        "theme": "Fork",
+        "rating": 1400,
+        "title": "Pawn Fork Breakthrough",
+        "subtitle": "White to move and fork two minor pieces",
+        "fen": "r1bq1rk1/ppp2ppp/2np1n2/4p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7",
+        "orientation": "white",
+        "solution_uci": ["d3d4", "e5d4", "f3d4"],
+        "hint": "Strike in the center with your d-pawn."
+    },
+
+    # --- BACK-RANK MATES ---
+    {
+        "id": "backrank_1",
         "source": "Tactical Trainer",
         "theme": "Back-Rank Mate",
-        "rating": 1250,
+        "rating": 900,
         "title": "Weak Back Rank",
-        "subtitle": "White to move and force checkmate",
+        "subtitle": "White to move and deliver checkmate",
         "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
         "orientation": "white",
         "solution_uci": ["d1d8"],
-        "hint": "Black's king has no luft (escape square) on the 7th rank."
+        "hint": "Black's king has no escape square on the 7th rank."
     },
     {
-        "id": "curated_pin_1",
+        "id": "backrank_2",
+        "source": "Tactical Trainer",
+        "theme": "Back-Rank Mate",
+        "rating": 1150,
+        "title": "Deflecting the Defender",
+        "subtitle": "White to move and force back-rank mate",
+        "fen": "3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["b2b8", "d8b8", "e1e8", "b8e8"],
+        "hint": "Lure the Black rook away from guarding e8."
+    },
+    {
+        "id": "backrank_3",
+        "source": "Tactical Trainer",
+        "theme": "Back-Rank Mate",
+        "rating": 1300,
+        "title": "Overloaded Rook",
+        "subtitle": "Black to move and exploit White's back rank",
+        "fen": "2r3k1/5ppp/8/8/8/8/2R2PPP/3R2K1 b - - 0 1",
+        "orientation": "black",
+        "solution_uci": ["c8c2", "d1d8"],
+        "hint": "Check which rook is actually defending the first rank."
+    },
+    {
+        "id": "backrank_4",
+        "source": "Tactical Trainer",
+        "theme": "Back-Rank Mate",
+        "rating": 1450,
+        "title": "Corridor Checkmate",
+        "subtitle": "White to move and mate in 2",
+        "fen": "5rk1/4rppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["d2d8", "e7e8", "d8e8", "f8e8", "d1e8"],
+        "hint": "Double rooks on the d-file overwhelm the defenders."
+    },
+
+    # --- PINS & SKEWERS ---
+    {
+        "id": "pin_1",
         "source": "Tactical Trainer",
         "theme": "Pin",
-        "rating": 1350,
-        "title": "Absolute Pin on the Diagonal",
-        "subtitle": "White to move and win the pinned piece",
+        "rating": 1050,
+        "title": "Absolute Pin on c6",
+        "subtitle": "White to move and win material",
         "fen": "r2qk2r/ppp2ppp/2n1bn2/3p4/3P4/2NBPN2/PPP2PPP/R2QK2R w KQkq - 0 8",
         "orientation": "white",
         "solution_uci": ["d3b5", "e8g8", "b5c6"],
-        "hint": "Pin the c6-knight to the king on e8."
+        "hint": "Pin the c6-knight directly to the Black king."
     },
     {
-        "id": "curated_discovered_1",
+        "id": "pin_2",
+        "source": "Tactical Trainer",
+        "theme": "Pin",
+        "rating": 1200,
+        "title": "Piling Up on the Pinned Piece",
+        "subtitle": "White to move and win the pinned knight",
+        "fen": "r1bq1rk1/ppp2ppp/2n5/3np3/1bB5/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 8",
+        "orientation": "white",
+        "solution_uci": ["c3d5", "b4d6"],
+        "hint": "Attack the knight while it cannot safely move."
+    },
+    {
+        "id": "pin_3",
+        "source": "Tactical Trainer",
+        "theme": "Pin",
+        "rating": 1350,
+        "title": "Rook Skewer on the Open File",
+        "subtitle": "White to move and skewer King and Queen",
+        "fen": "4k3/8/8/4q3/8/8/8/4R1K1 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["e1e5"],
+        "hint": "Align your rook with both the Black king and queen."
+    },
+    {
+        "id": "pin_4",
+        "source": "Tactical Trainer",
+        "theme": "Pin",
+        "rating": 1500,
+        "title": "Cross-Pin Trap",
+        "subtitle": "Black to move and win the pinned bishop",
+        "fen": "r2q1rk1/ppp1bppp/2n1bn2/3p4/3P1B2/2NBPN2/PPP2PPP/R2Q1RK1 b - - 0 8",
+        "orientation": "black",
+        "solution_uci": ["f6h5", "f4g3", "h5g3"],
+        "hint": "Attack the dark-squared bishop with your knight."
+    },
+
+    # --- DISCOVERED ATTACKS ---
+    {
+        "id": "disc_1",
         "source": "Tactical Trainer",
         "theme": "Discovered Attack",
-        "rating": 1450,
+        "rating": 1150,
         "title": "Unmasking the Battery",
-        "subtitle": "Black to move and win the queen",
+        "subtitle": "Black to move and strike the kingside",
         "fen": "r1b1k2r/pppp1ppp/2n5/4p3/1bB1P1q1/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 6",
         "orientation": "black",
         "solution_uci": ["b4c3", "b2c3", "g4g2"],
-        "hint": "Remove the defender of the kingside first."
+        "hint": "Remove the c3-knight first, then capture on g2."
     },
     {
-        "id": "curated_endgame_1",
+        "id": "disc_2",
+        "source": "Tactical Trainer",
+        "theme": "Discovered Attack",
+        "rating": 1300,
+        "title": "Discovered Check Wins the Queen",
+        "subtitle": "White to move and unleash discovered check",
+        "fen": "4k3/4n3/8/3q4/8/8/4R3/4K3 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["e2e7", "e8d8", "e7d7"],
+        "hint": "Capture the knight with check while uncovering an attack."
+    },
+    {
+        "id": "disc_3",
+        "source": "Tactical Trainer",
+        "theme": "Discovered Attack",
+        "rating": 1450,
+        "title": "Windmill Setup",
+        "subtitle": "White to move and win material with discovered check",
+        "fen": "r4rk1/pp1b1ppp/2n1p3/3pP3/3P4/2PB1N2/PP3PPP/R2Q1RK1 w - - 0 12",
+        "orientation": "white",
+        "solution_uci": ["d3h7", "g8h7", "f3g5", "h7g8", "d1h5"],
+        "hint": "Classic Greek Gift sacrifice on h7!"
+    },
+
+    # --- HANGING PIECES & TACTICAL SHOTS ---
+    {
+        "id": "hang_1",
+        "source": "Tactical Trainer",
+        "theme": "Hanging Piece",
+        "rating": 1000,
+        "title": "Undefended Bishop",
+        "subtitle": "White to move and punish an unguarded piece",
+        "fen": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 4 4",
+        "orientation": "white",
+        "solution_uci": ["c2c3", "g8f6", "d2d4"],
+        "hint": "Build a strong center with tempo against the c5-bishop."
+    },
+    {
+        "id": "hang_2",
+        "source": "Tactical Trainer",
+        "theme": "Hanging Piece",
+        "rating": 1200,
+        "title": "Trapped Queen",
+        "subtitle": "White to move and trap Black's queen",
+        "fen": "rnb1kbnr/pppp1ppp/8/4p3/4P1q1/5N2/PPPPBPPP/RNBQK2R w KQkq - 2 4",
+        "orientation": "white",
+        "solution_uci": ["f3e5", "g4g2", "e2f3"],
+        "hint": "Capture the e5-pawn and prepare Bf3."
+    },
+
+    # --- ENDGAMES ---
+    {
+        "id": "end_1",
         "source": "Tactical Trainer",
         "theme": "Endgame",
-        "rating": 1400,
-        "title": "Opposition & Breakthrough",
-        "subtitle": "White to move and promote a pawn",
+        "rating": 1250,
+        "title": "Three-Pawn Breakthrough",
+        "subtitle": "White to move and force a passed pawn",
         "fen": "8/ppp5/8/PPP5/8/8/4K3/4k3 w - - 0 1",
         "orientation": "white",
         "solution_uci": ["b5b6", "c7b6", "a5a6"],
-        "hint": "Sacrifice the center pawn to create an unstoppable outside passer."
+        "hint": "Push the middle pawn (b6) to shatter Black's pawn chain."
+    },
+    {
+        "id": "end_2",
+        "source": "Tactical Trainer",
+        "theme": "Endgame",
+        "rating": 1350,
+        "title": "Lucena Bridge",
+        "subtitle": "White to move and promote the e-pawn",
+        "fen": "1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["e1d1", "d8e7", "b8c7"],
+        "hint": "Drive the Black king away from the promotion square first."
+    },
+    {
+        "id": "end_3",
+        "source": "Tactical Trainer",
+        "theme": "Endgame",
+        "rating": 1500,
+        "title": "King Opposition",
+        "subtitle": "White to move and seize direct opposition",
+        "fen": "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["e3d3", "e5d5", "e2e4"],
+        "hint": "Step forward to outflank the Black king."
+    },
+    {
+        "id": "end_4",
+        "source": "Tactical Trainer",
+        "theme": "Endgame",
+        "rating": 1600,
+        "title": "Outside Passed Pawn Decoy",
+        "subtitle": "White to move and win the kingside pawns",
+        "fen": "8/6pp/8/P4k2/8/6PP/5K2/8 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["a5a6", "f5e6", "a6a7"],
+        "hint": "Push the a-pawn to force Black's king away from the kingside."
     }
 ]
-
 
 def fetch_chesscom_daily_puzzle():
     try:
