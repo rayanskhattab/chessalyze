@@ -261,6 +261,69 @@
         <a href="/scout">25-Game Scout</a>
         <a href="/puzzles">Puzzles</a>
     </nav>
+    <!-- Add inside <head> -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+
+<!-- Add inside <nav> on the right side -->
+<div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+    {% if session.get('user') %}
+        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
+             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
+        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
+            {{ session['user'].get('name', 'Signed In') }}
+        </span>
+        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
+            Sign Out
+        </a>
+    {% elif google_client_id %}
+        <div id="g_id_onload"
+             data-client_id="{{ google_client_id }}"
+             data-callback="handleGoogleCredential"
+             data-auto_prompt="false">
+        </div>
+        <div class="g_id_signin"
+             data-type="standard"
+             data-size="medium"
+             data-theme="filled_black"
+             data-text="signin_with"
+             data-shape="pill">
+        </div>
+    {% endif %}
+</div>
+
+<script>
+    async function handleGoogleCredential(response) {
+        try {
+            const res = await fetch("/auth/google", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ credential: response.credential })
+            });
+            const data = await res.json();
+            if (data.status === "ok") {
+                if (data.progress) {
+                    Object.entries(data.progress).forEach(([k, v]) => {
+                        try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
+                    });
+                }
+                window.location.reload();
+            }
+        } catch (err) {
+            console.error("Google sign-in error:", err);
+        }
+    }
+
+    // Helper for scout.html, puzzles.html, and games.html to push progress to the signed-in Google account
+    window.syncProgressToAccount = async function (key, valueObj) {
+        try {
+            await fetch("/api/account/progress", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ progress: { [key]: valueObj } })
+            });
+        } catch (e) {}
+    };
+</script>
 
     <div class="page-wrapper">
         <header class="top-header">
