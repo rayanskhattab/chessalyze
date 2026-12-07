@@ -35,6 +35,40 @@
         }
         #analysisBoard { width: 100%; }
 
+        /* Colored Board Tile Highlights by Move Classification */
+        .tile-Best { box-shadow: inset 0 0 0 999px rgba(34, 197, 94, 0.36); }
+        .tile-Excellent { box-shadow: inset 0 0 0 999px rgba(52, 211, 153, 0.34); }
+        .tile-Good { box-shadow: inset 0 0 0 999px rgba(100, 222, 233, 0.32); }
+        .tile-Inaccuracy { box-shadow: inset 0 0 0 999px rgba(250, 204, 21, 0.38); }
+        .tile-Mistake { box-shadow: inset 0 0 0 999px rgba(251, 146, 60, 0.42); }
+        .tile-Blunder { box-shadow: inset 0 0 0 999px rgba(239, 68, 68, 0.46); }
+        .tile-origin { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.55); }
+
+        /* Floating Chess.com-style Classification Badge on the Board Square */
+        .board-badge {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            font-size: 0.68rem;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #0b0d12;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+            z-index: 25;
+            pointer-events: none;
+        }
+        .badge-Best { background: #22c55e; color: #052e16; }
+        .badge-Excellent { background: #34d399; color: #052e16; }
+        .badge-Good { background: #64dee9; color: #083344; }
+        .badge-Inaccuracy { background: #facc15; color: #422006; }
+        .badge-Mistake { background: #fb923c; color: #431407; }
+        .badge-Blunder { background: #ef4444; color: #fff; }
+
         .nav-controls {
             display: flex;
             justify-content: center;
@@ -81,7 +115,7 @@
             color: #64dee9;
         }
 
-        /* Classification Badges */
+        /* Classification Pills */
         .cls-badge {
             padding: 2px 8px;
             border-radius: 999px;
@@ -89,13 +123,16 @@
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.03em;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
-        .cls-Best { background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid #22c55e; }
-        .cls-Excellent { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; border: 1px solid #10b981; }
-        .cls-Good { background: rgba(100, 222, 233, 0.16); color: #64dee9; border: 1px solid #06b6d4; }
-        .cls-Inaccuracy { background: rgba(250, 204, 21, 0.16); color: #fde047; border: 1px solid #eab308; }
-        .cls-Mistake { background: rgba(251, 146, 60, 0.18); color: #fdba74; border: 1px solid #f97316; }
-        .cls-Blunder { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid #ef4444; }
+        .cls-Best { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid #22c55e; }
+        .cls-Excellent { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border: 1px solid #10b981; }
+        .cls-Good { background: rgba(100, 222, 233, 0.18); color: #64dee9; border: 1px solid #06b6d4; }
+        .cls-Inaccuracy { background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid #eab308; }
+        .cls-Mistake { background: rgba(251, 146, 60, 0.2); color: #fdba74; border: 1px solid #f97316; }
+        .cls-Blunder { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid #ef4444; }
 
         .stats-bar {
             display: flex;
@@ -114,24 +151,37 @@
         }
 
         .move-list-scroll {
-            max-height: 290px;
+            max-height: 310px;
             overflow-y: auto;
             border: 1px solid #262b36;
             border-radius: 10px;
             padding: 6px;
             margin-top: 10px;
         }
+
+        /* Colored Move Tiles in Move List */
         .move-item {
             display: flex;
             flex-direction: column;
             gap: 4px;
-            padding: 8px 10px;
+            padding: 8px 11px;
+            margin-bottom: 5px;
             border-radius: 8px;
             cursor: pointer;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            border-left: 4px solid transparent;
+            background: #191d26;
+            transition: transform 0.1s ease, background 0.15s ease;
         }
+        .move-item.row-Best { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
+        .move-item.row-Excellent { border-left-color: #34d399; background: rgba(52, 211, 153, 0.07); }
+        .move-item.row-Good { border-left-color: #64dee9; background: rgba(100, 222, 233, 0.06); }
+        .move-item.row-Inaccuracy { border-left-color: #facc15; background: rgba(250, 204, 21, 0.09); }
+        .move-item.row-Mistake { border-left-color: #fb923c; background: rgba(251, 146, 60, 0.11); }
+        .move-item.row-Blunder { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.13); }
+
         .move-item:hover, .move-item.active {
-            background: rgba(100, 222, 233, 0.13);
+            outline: 1px solid #64dee9;
+            background: rgba(100, 222, 233, 0.16);
         }
         .move-item-top {
             display: flex;
@@ -142,8 +192,8 @@
             color: #fff;
         }
         .move-ai-note {
-            font-size: 0.8rem;
-            color: #94a3b8;
+            font-size: 0.81rem;
+            color: #cbd5e1;
             line-height: 1.4;
         }
 
@@ -178,9 +228,6 @@
             margin-bottom: 5px;
             line-height: 1.4;
         }
-        .sq-highlight {
-            box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.85);
-        }
     </style>
 </head>
 <body>
@@ -200,7 +247,7 @@
         </header>
 
         <div class="analyze-layout">
-            <!-- Left: Board + Selected Move AI Explanation -->
+            <!-- Left: Board with Colored Tile + Badge & Selected Move AI Explanation -->
             <div class="panel-card">
                 <div id="analysisBoard"></div>
 
@@ -217,13 +264,13 @@
                     <button type="button" class="ctrl-btn" id="lastMoveBtn">&gt;|</button>
                 </div>
 
-                <!-- Per-Move AI Explanation & Engine Line -->
+                <!-- Per-Move Short AI Explanation & Engine Line -->
                 <div class="move-spotlight" id="moveSpotlight">
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
                         <strong id="spotMoveHeader" style="color:#fff; font-size:0.94rem;">Move 1</strong>
-                        <span id="spotClassBadge" class="cls-badge cls-Best">Best</span>
+                        <span id="spotClassBadge" class="cls-badge cls-Best">★ Best</span>
                     </div>
-                    <div id="spotAiExplanation" style="color:#e2e8f0; font-size:0.86rem; line-height:1.45; margin-bottom:8px;">
+                    <div id="spotAiExplanation" style="color:#e2e8f0; font-size:0.87rem; line-height:1.45; margin-bottom:8px;">
                         Select a move to inspect the AI coach's explanation.
                     </div>
                     <div style="font-size:0.8rem; color:#94a3b8;">
@@ -234,7 +281,7 @@
                 </div>
             </div>
 
-            <!-- Right: Coach Summary, Move Classifications & Full Move List -->
+            <!-- Right: Coach Summary, Move Classifications & Colored Move Tiles -->
             <div class="panel-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <div>
@@ -300,7 +347,7 @@
                 </div>
                 {% endif %}
 
-                <!-- Move-by-Move List with Classifications & AI Notes -->
+                <!-- Move-by-Move Colored Tiles with Classifications & Short AI Explanations -->
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px;">
                     <strong style="color:#fff; font-size:0.9rem;">Move-by-Move Breakdown</strong>
                     <span style="font-size:0.78rem; color:#94a3b8;">Click any move or use Left/Right arrow keys</span>
@@ -323,6 +370,15 @@
         const meta = JSON.parse(document.getElementById("meta-data").textContent || '{"playerColor":"white"}');
         const moveExplanations = coach.move_explanations || [];
 
+        const SYMBOLS = {
+            Best: "★",
+            Excellent: "!",
+            Good: "✓",
+            Inaccuracy: "?!",
+            Mistake: "?",
+            Blunder: "??"
+        };
+
         let cur = 0;
         const board = Chessboard("analysisBoard", {
             position: moves.length ? moves[0].fen : "start",
@@ -330,29 +386,65 @@
             draggable: false,
             pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
         });
-        window.addEventListener("resize", () => board.resize());
+        window.addEventListener("resize", () => {
+            board.resize();
+            if (moves.length) applyBoardTileAndBadge(moves[cur]);
+        });
 
-        function highlightSquares(fromSq, toSq) {
-            document.querySelectorAll("#analysisBoard [class*='square-']").forEach(sq => sq.classList.remove("sq-highlight"));
-            if (fromSq) {
-                const f = document.querySelector(`#analysisBoard .square-${fromSq}`);
-                if (f) f.classList.add("sq-highlight");
+        function applyBoardTileAndBadge(m) {
+            // Clear existing colored tiles and floating badges
+            document.querySelectorAll("#analysisBoard [class*='square-']").forEach(sq => {
+                sq.classList.remove(
+                    "tile-origin",
+                    "tile-Best",
+                    "tile-Excellent",
+                    "tile-Good",
+                    "tile-Inaccuracy",
+                    "tile-Mistake",
+                    "tile-Blunder"
+                );
+            });
+            document.querySelectorAll("#analysisBoard .board-badge").forEach(b => b.remove());
+
+            if (!m) return;
+            const cls = m.classification || "Good";
+
+            if (m.from) {
+                const fromEl = document.querySelector(`#analysisBoard .square-${m.from}`);
+                if (fromEl) fromEl.classList.add("tile-origin");
             }
-            if (toSq) {
-                const t = document.querySelector(`#analysisBoard .square-${toSq}`);
-                if (t) t.classList.add("sq-highlight");
+            if (m.to) {
+                const toEl = document.querySelector(`#analysisBoard .square-${m.to}`);
+                if (toEl) {
+                    toEl.classList.add(`tile-${cls}`);
+                    const badge = document.createElement("div");
+                    badge.className = `board-badge badge-${cls}`;
+                    badge.textContent = SYMBOLS[cls] || "✓";
+                    toEl.appendChild(badge);
+                }
             }
+        }
+
+        function buildShortFallbackNote(m) {
+            if (m.classification === "Best") return `Top engine choice (${m.move})—keeps full control.`;
+            if (m.classification === "Excellent") return `Strong move; ${m.best_move} was only slightly sharper.`;
+            if (m.classification === "Good") return `Solid move, though ${m.best_move} offered a bit more activity.`;
+            if (m.classification === "Inaccuracy") return `Slight slip—${m.best_move} kept better piece coordination.`;
+            if (m.classification === "Mistake") return `Mistake losing advantage; ${m.best_move} was much stronger.`;
+            return `Critical blunder—${m.best_move} was needed to defend the position.`;
         }
 
         const listEl = document.getElementById("moveListContainer");
         moves.forEach((m, i) => {
-            const aiNote = moveExplanations[i] || `Best continuation: ${m.best_move}`;
+            const cls = m.classification || "Good";
+            const sym = SYMBOLS[cls] || "";
+            const aiNote = moveExplanations[i] || buildShortFallbackNote(m);
             const row = document.createElement("div");
-            row.className = "move-item" + (i === 0 ? " active" : "");
+            row.className = `move-item row-${cls}` + (i === 0 ? " active" : "");
             row.innerHTML = `
                 <div class="move-item-top">
                     <span><strong>${m.move_number}.${m.color === "Black" ? ".." : ""} ${m.move}</strong> <span style="color:#94a3b8; font-size:0.8rem;">(Best: ${m.best_move})</span></span>
-                    <span class="cls-badge cls-${m.classification}">${m.classification}</span>
+                    <span class="cls-badge cls-${cls}">${sym} ${cls}</span>
                 </div>
                 <div class="move-ai-note">${aiNote}</div>
             `;
@@ -364,18 +456,20 @@
             if (!moves.length) return;
             cur = Math.max(0, Math.min(moves.length - 1, i));
             const m = moves[cur];
+            const cls = m.classification || "Good";
+            const sym = SYMBOLS[cls] || "";
 
             board.position(m.fen, false);
-            highlightSquares(m.from, m.to);
+            applyBoardTileAndBadge(m);
 
             document.getElementById("spotMoveHeader").textContent =
                 `Move ${m.move_number} (${m.color}): ${m.move}`;
             const badge = document.getElementById("spotClassBadge");
-            badge.textContent = m.classification;
-            badge.className = `cls-badge cls-${m.classification}`;
+            badge.textContent = `${sym} ${cls}`;
+            badge.className = `cls-badge cls-${cls}`;
 
             document.getElementById("spotAiExplanation").textContent =
-                moveExplanations[cur] || `Played ${m.move}. Engine preferred ${m.best_move}.`;
+                moveExplanations[cur] || buildShortFallbackNote(m);
             document.getElementById("spotBestMove").textContent = m.best_move || "-";
             const evalVal = typeof m.evaluation === "number" ? (m.evaluation >= 0 ? `+${m.evaluation.toFixed(2)}` : m.evaluation.toFixed(2)) : "0.00";
             document.getElementById("spotEval").textContent = evalVal;
@@ -392,7 +486,7 @@
                     chip.textContent = `${pv.move_number}.${pv.color === "Black" ? ".." : ""}${pv.move}`;
                     chip.addEventListener("click", () => {
                         board.position(pv.fen, false);
-                        highlightSquares(pv.from, pv.to);
+                        applyBoardTileAndBadge({ from: pv.from, to: pv.to, classification: "Best" });
                     });
                     lineEl.appendChild(chip);
                 });
