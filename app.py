@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import random
 import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -35,7 +36,6 @@ CHESS_COM_HEADERS = {
     "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
 }
 
-# Auto-detect local Stockfish if installed (Render/local); use Lichess Cloud Eval + instant fallback on Vercel
 stockfish_path = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish") or "/usr/games/stockfish"
 engine = None
 if os.path.exists(stockfish_path):
@@ -336,7 +336,6 @@ def analyze_game(pgn):
     board = game.board()
     moves = list(game.mainline_moves())
 
-    # Path A: Local Stockfish binary available (Render / Local machine)
     if engine is not None:
         positions = []
         for move in moves:
@@ -408,7 +407,6 @@ def analyze_game(pgn):
             })
         return analysis
 
-    # Path B: Serverless Vercel environment (Lichess Cloud Eval + instant fallback)
     fens = [board.fen()]
     step_meta = []
     for move in moves:
@@ -769,90 +767,6 @@ def generate_scouting_report(username, games):
     }
 
 
-
-def fetch_chesscom_daily_puzzle():
-    try:
-        res = requests.get("https://api.chess.com/pub/puzzle", headers=CHESS_COM_HEADERS, timeout=4)
-        if res.status_code != 200:
-            return None
-        data = res.json()
-        pgn_text = data.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn_text))
-        if not game:
-            return None
-        board = game.board()
-        uci_moves = [m.uci() for m in game.mainline_moves()]
-        if not uci_moves:
-            return None
-        return {
-            "id": "chesscom_daily",
-            "source": "Chess.com Daily Puzzle",
-            "theme": "Daily Challenge",
-            "rating": 1600,
-            "title": data.get("title", "Daily Tactical Puzzle"),
-            "subtitle": ("White" if board.turn == chess.WHITE else "Black") + " to move",
-            "fen": board.fen(),
-            "orientation": "white" if board.turn == chess.WHITE else "black",
-            "solution_uci": uci_moves,
-            "hint": "Calculate forcing checks, captures, and threats first."
-        }
-    except Exception:
-        return None
-
-def parse_lichess_puzzle_payload(data):
-    """Converts a Lichess /api/puzzle/* JSON payload into a verified board state + UCI solution."""
-    puzzle = data.get("puzzle", {})
-    game = data.get("game", {})
-    pgn_moves = game.get("pgn", "").split()
-    initial_ply = puzzle.get("initialPly", 0)
-    solution_uci = puzzle.get("solution", [])
-    if not pgn_moves or not solution_uci:
-        return None
-
-    board = chess.Board()
-    for san in pgn_moves[: initial_ply + 1]:
-        board.push_san(san)
-
-    # Verify every solution move is legal from this exact FEN
-    verify_board = board.copy()
-    for uci in solution_uci:
-        mv = chess.Move.from_uci(uci)
-        if mv not in verify_board.legal_moves:
-            return None
-        verify_board.push(mv)
-
-    raw_themes = puzzle.get("themes", [])
-    theme_map = {
-        "fork": "Fork",
-        "pin": "Pin",
-        "skewer": "Pin",
-        "backRankMate": "Back-Rank Mate",
-        "discoveredAttack": "Discovered Attack",
-        "endgame": "Endgame",
-        "hangingPiece": "Hanging Piece",
-        "mateIn1": "Checkmate",
-        "mateIn2": "Checkmate",
-        "mateIn3": "Checkmate",
-    }
-    display_theme = next((theme_map[t] for t in raw_themes if t in theme_map), "Tactics")
-    turn_label = "White" if board.turn == chess.WHITE else "Black"
-
-    return {
-        "id": "lichess_" + str(puzzle.get("id", int(time.time() * 1000))),
-        "source": "Lichess Verified",
-        "theme": display_theme,
-        "rating": puzzle.get("rating", 1300),
-        "title": f"{display_theme} Challenge ({puzzle.get('rating', 1300)})",
-        "subtitle": f"{turn_label} to move and find the winning tactic",
-        "fen": board.fen(),
-        "orientation": "white" if board.turn == chess.WHITE else "black",
-        "solution_uci": solution_uci,
-        "hint": f"Look for a {display_theme.lower()} ({len(solution_uci)} ply sequence)."
-    }
-
-
-import random
-
 VERIFIED_PUZZLE_BANK = [
     {
         "id": "v_mate_1",
@@ -1087,77 +1001,6 @@ def parse_lichess_puzzle_payload(data):
     }
 
 
-def fetch_verified_puzzle_batch(count=8, theme=None):
-    """Always returns verified, playable puzzles immediately (Lichess Daily + Chess.com Daily + verified bank)."""
-    results = []
-    seen_ids = set()
-
-    # 1. Lichess public Daily Puzzle (no auth required, fast 1.5s timeout)
-    if not theme:
-        try:
-            res = eval_session.get(
-                "https://lichess.org/api/puzzle/daily",
-                headers={"Accept": "application/json"},
-                timeout=1.5
-            )
-            if res.status_code == 200:
-                parsed = parse_lichess_puzzle_payload(res.json())
-                if parsed and parsed["id"] not in seen_ids:
-                    seen_ids.add(parsed["id"])
-                    results.append(parsed)
-        except Exception:
-            pass
-
-    # 2. Chess.com public Daily Puzzle (no auth required, fast 1.5s timeout)
-    if not theme:
-        try:
-            res = eval_session.get(
-                "https://api.chess.com/pub/puzzle",
-                headers=CHESS_COM_HEADERS,
-                timeout=1.5
-            )
-            if res.status_code == 200:
-                data = res.json()
-                game = chess.pgn.read_game(StringIO(data.get("pgn", "")))
-                if game:
-                    board = game.board()
-                    uci_moves = [m.uci() for m in game.mainline_moves()]
-                    if uci_moves:
-                        pid = "chesscom_daily_" + str(abs(hash(board.fen())))
-                        if pid not in seen_ids:
-                            seen_ids.add(pid)
-                            results.append({
-                                "id": pid,
-                                "source": "Chess.com Daily",
-                                "theme": "Pin",
-                                "rating": 1550,
-                                "title": data.get("title", "Chess.com Daily Puzzle"),
-                                "subtitle": ("White" if board.turn == chess.WHITE else "Black") + " to move",
-                                "fen": board.fen(),
-                                "orientation": "white" if board.turn == chess.WHITE else "black",
-                                "solution_uci": uci_moves,
-                                "hint": "Look for checks, captures, and forcing threats."
-                            })
-        except Exception:
-            pass
-
-    # 3. Fill with shuffled puzzles from our verified tactical bank (guaranteed valid & instant)
-    candidates = [
-        dict(p) for p in VERIFIED_PUZZLE_BANK
-        if not theme or p["theme"].lower() == theme.lower()
-    ]
-    if not candidates:
-        candidates = [dict(p) for p in VERIFIED_PUZZLE_BANK]
-
-    random.shuffle(candidates)
-    for item in candidates:
-        if item["id"] not in seen_ids:
-            seen_ids.add(item["id"])
-            results.append(item)
-        if len(results) >= count:
-            break
-
-    return results    
 def classify_tactic_theme(board, best_move):
     to_sq = best_move.to_square
     board_after = board.copy()
@@ -1225,7 +1068,6 @@ def build_recommended_puzzles(username, games, scout_report=None):
         opponent = black_name if is_white else white_name
         orientation = "white" if is_white else "black"
 
-        # 1. Fast path: reuse cached game analysis if available
         safe_game_uuid = "".join(c for c in g.get("uuid", "") if c.isalnum() or c in ("-", "_"))
         cached_game_path = os.path.join(CACHE_DIR, safe_game_uuid + ".json")
 
@@ -1267,7 +1109,6 @@ def build_recommended_puzzles(username, games, scout_report=None):
                         pass
             continue
 
-        # 2. Local Stockfish path (Render / local dev)
         if engine is not None:
             board = game.board()
             moves = list(game.mainline_moves())
@@ -1310,49 +1151,6 @@ def build_recommended_puzzles(username, games, scout_report=None):
                             })
                             break
                 board.push(played_move)
-            continue
-
-        # 3. Serverless Vercel path (engine is None): check 1 midgame position per game via fast cloud/local eval
-        board = game.board()
-        moves = list(game.mainline_moves())
-        target_ply = 20 if is_white else 21
-        if len(moves) > target_ply + 1:
-            for ply in range(target_ply):
-                board.push(moves[ply])
-            played_move = moves[target_ply]
-            api_data = fetch_fast_cloud_eval(board.fen())
-            if api_data:
-                best_uci = api_data.get("move")
-                raw_white_cp = api_data.get("white_cp", 0)
-                best_cp = raw_white_cp if is_white else -raw_white_cp
-                if best_uci and best_cp >= 150:
-                    try:
-                        best_move = chess.Move.from_uci(best_uci)
-                        if best_move in board.legal_moves:
-                            theme = classify_tactic_theme(board, best_move)
-                            sol_uci = api_data.get("continuationArr", [best_uci])[:3]
-                            best_san = board.san(best_move)
-                            move_num = board.fullmove_number
-                            missed = played_move != best_move
-                            matches_scout = any(
-                                wt in theme.lower() or theme.lower() in wt for wt in weak_themes
-                            )
-                            mined.append({
-                                "id": f"game_{g.get('uuid', target_ply)}_{target_ply}",
-                                "source": "Recommended From Scout" if matches_scout else "From Your Games",
-                                "theme": theme,
-                                "matches_scout": matches_scout,
-                                "rating": 1400,
-                                "title": ("Missed Tactic" if missed else "Winning Shot") + f" vs {opponent}",
-                                "subtitle": f"Move {move_num} · {'White' if is_white else 'Black'} to move"
-                                            + (f" (You played {board.san(played_move)})" if missed else " (Find your winning move!)"),
-                                "fen": board.fen(),
-                                "orientation": orientation,
-                                "solution_uci": sol_uci,
-                                "hint": f"Look for a {theme.lower()} starting with {best_san[0] if best_san[0].isupper() else 'a pawn move'}."
-                            })
-                    except Exception:
-                        pass
 
     mined.sort(key=lambda p: (not p.get("matches_scout", False)))
 
@@ -1361,6 +1159,76 @@ def build_recommended_puzzles(username, games, scout_report=None):
             json.dump(mined, f)
 
     return mined
+
+
+def fetch_verified_puzzle_batch(count=8, theme=None):
+    """Always returns verified, playable puzzles immediately (Lichess Daily + Chess.com Daily + verified bank)."""
+    results = []
+    seen_ids = set()
+
+    if not theme:
+        try:
+            res = eval_session.get(
+                "https://lichess.org/api/puzzle/daily",
+                headers={"Accept": "application/json"},
+                timeout=1.5
+            )
+            if res.status_code == 200:
+                parsed = parse_lichess_puzzle_payload(res.json())
+                if parsed and parsed["id"] not in seen_ids:
+                    seen_ids.add(parsed["id"])
+                    results.append(parsed)
+        except Exception:
+            pass
+
+    if not theme:
+        try:
+            res = eval_session.get(
+                "https://api.chess.com/pub/puzzle",
+                headers=CHESS_COM_HEADERS,
+                timeout=1.5
+            )
+            if res.status_code == 200:
+                data = res.json()
+                game = chess.pgn.read_game(StringIO(data.get("pgn", "")))
+                if game:
+                    board = game.board()
+                    uci_moves = [m.uci() for m in game.mainline_moves()]
+                    if uci_moves:
+                        pid = "chesscom_daily_" + str(abs(hash(board.fen())))
+                        if pid not in seen_ids:
+                            seen_ids.add(pid)
+                            results.append({
+                                "id": pid,
+                                "source": "Chess.com Daily",
+                                "theme": "Pin",
+                                "rating": 1550,
+                                "title": data.get("title", "Chess.com Daily Puzzle"),
+                                "subtitle": ("White" if board.turn == chess.WHITE else "Black") + " to move",
+                                "fen": board.fen(),
+                                "orientation": "white" if board.turn == chess.WHITE else "black",
+                                "solution_uci": uci_moves,
+                                "hint": "Look for checks, captures, and forcing threats."
+                            })
+        except Exception:
+            pass
+
+    candidates = [
+        dict(p) for p in VERIFIED_PUZZLE_BANK
+        if not theme or p["theme"].lower() == theme.lower()
+    ]
+    if not candidates:
+        candidates = [dict(p) for p in VERIFIED_PUZZLE_BANK]
+
+    random.shuffle(candidates)
+    for item in candidates:
+        if item["id"] not in seen_ids:
+            seen_ids.add(item["id"])
+            results.append(item)
+        if len(results) >= count:
+            break
+
+    return results
 
 
 @app.route("/analyze", methods=["POST", "GET"])
@@ -1480,7 +1348,7 @@ def api_more_puzzles():
     theme = request.args.get("theme", "").strip()
     if theme in ("all", "recommended", ""):
         theme = None
-    batch = fetch_verified_puzzle_batch(count=5, theme=theme)
+    batch = fetch_verified_puzzle_batch(count=6, theme=theme)
     return jsonify({"puzzles": batch})
 
 
@@ -1506,7 +1374,7 @@ def puzzles_page():
         if games:
             recommended = build_recommended_puzzles(username, games, scout_report)
 
-    verified_batch = fetch_verified_puzzle_batch(count=6)
+    verified_batch = fetch_verified_puzzle_batch(count=8)
     all_puzzles = list(recommended) + verified_batch
 
     return render_template(
@@ -1516,6 +1384,7 @@ def puzzles_page():
         recommended_count=len(recommended),
         scout_summary=scout_summary
     )
+
 
 if __name__ == "__main__":
     app.run(debug=True)
