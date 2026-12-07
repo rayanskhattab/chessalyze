@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
-    <title>Ordered Elo Roadmap - Chessalyze</title>
+    <title>Ordered Elo Roadmap &amp; Path - Chessalyze</title>
     <style>
         .ui-icon {
             width: 16px;
@@ -23,8 +23,8 @@
             display: inline-block;
         }
         .ui-icon-lg {
-            width: 20px;
-            height: 20px;
+            width: 22px;
+            height: 22px;
             vertical-align: middle;
             flex-shrink: 0;
             display: inline-block;
@@ -34,13 +34,15 @@
             align-items: center;
             gap: 7px;
         }
+
+        /* Top Elo + XP Goal Ribbon */
         .elo-goal-card {
-            max-width: 1120px;
+            max-width: 1180px;
             margin: 18px auto 0 auto;
             background: linear-gradient(135deg, #161920, #111318);
             border: 1px solid #2b313d;
             border-radius: 14px;
-            padding: 20px 24px;
+            padding: 18px 22px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
         }
         .elo-top-row {
@@ -49,7 +51,7 @@
             align-items: center;
             flex-wrap: wrap;
             gap: 14px;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
         }
         .elo-controls {
             display: flex;
@@ -57,19 +59,31 @@
             gap: 10px;
             flex-wrap: wrap;
         }
+        .stat-chip {
+            background: #1d212b;
+            border: 1px solid #303644;
+            border-radius: 999px;
+            padding: 6px 13px;
+            font-weight: 800;
+            font-size: 0.84rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: #fff;
+        }
         .elo-input {
-            width: 96px;
+            width: 92px;
             background: #1e232d;
             border: 1px solid #64dee9;
             color: #fff;
             border-radius: 8px;
-            padding: 7px 10px;
+            padding: 6px 10px;
             font-weight: 700;
-            font-size: 0.95rem;
+            font-size: 0.92rem;
         }
         .elo-bar-track {
             width: 100%;
-            height: 12px;
+            height: 11px;
             background: #232834;
             border-radius: 999px;
             overflow: hidden;
@@ -81,72 +95,127 @@
             border-radius: 999px;
             transition: width 0.4s ease;
         }
+
         .stage-next-banner {
             display: none;
-            max-width: 1120px;
+            max-width: 1180px;
             margin: 16px auto 0 auto;
             background: linear-gradient(135deg, rgba(100, 222, 233, 0.16), rgba(34, 197, 94, 0.14));
             border: 1px solid #64dee9;
             border-radius: 14px;
-            padding: 18px 24px;
+            padding: 16px 22px;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
             gap: 14px;
         }
+
+        /* 3-Column Layout: Winding Path | Board | Active Lesson */
         .scout-layout {
             display: grid;
-            grid-template-columns: minmax(340px, 460px) 1fr;
-            gap: 28px;
-            max-width: 1120px;
+            grid-template-columns: 300px minmax(330px, 430px) 1fr;
+            gap: 22px;
+            max-width: 1180px;
             margin: 22px auto;
-            padding: 0 24px;
+            padding: 0 20px;
             align-items: start;
         }
-        @media (max-width: 920px) {
+        @media (max-width: 1060px) {
             .scout-layout { grid-template-columns: 1fr; }
         }
-        .scout-board-card, .scout-lesson-card {
-            background: #151515;
-            border: 1px solid #2c2c2c;
+        .scout-card {
+            background: #151820;
+            border: 1px solid #2a2f3b;
             border-radius: 14px;
             padding: 20px;
             box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
         }
-        #scoutBoard { width: 100%; }
 
-        .ordered-steps-bar {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 8px;
-            margin-bottom: 18px;
+        /* Duolingo / Chess.com Winding Lesson Path */
+        .path-scroll {
+            max-height: 560px;
+            overflow-y: auto;
+            padding: 6px 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
         }
-        @media (max-width: 640px) {
-            .ordered-steps-bar { grid-template-columns: repeat(2, 1fr); }
-        }
-        .step-node {
-            background: #1b1e25;
-            border: 1px solid #30343f;
-            color: #cbd5e1;
+        .level-divider {
+            width: 100%;
+            background: linear-gradient(90deg, rgba(100, 222, 233, 0.14), rgba(168, 85, 247, 0.14));
+            border: 1px solid #2f3746;
             border-radius: 10px;
-            padding: 10px;
-            font-weight: 700;
-            font-size: 0.82rem;
-            cursor: pointer;
-            text-align: left;
-            transition: 0.15s ease;
+            padding: 8px 12px;
+            margin: 4px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #64dee9;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
         }
-        .step-node.active {
-            background: rgba(100, 222, 233, 0.14);
-            border-color: #64dee9;
+        .path-node-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            position: relative;
+        }
+        .path-node-btn {
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            border: 4px solid #333a48;
+            background: #1f2430;
             color: #fff;
+            font-weight: 900;
+            font-size: 1rem;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 0 #11141c;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
         }
-        .step-node.completed {
+        .path-node-btn:hover {
+            transform: translateY(-2px);
+        }
+        .path-node-btn.solved {
+            background: #166534;
             border-color: #22c55e;
+            box-shadow: 0 6px 0 #14532d;
         }
-        .step-node.locked {
-            opacity: 0.55;
+        .path-node-btn.current {
+            background: #0e7490;
+            border-color: #64dee9;
+            box-shadow: 0 6px 0 #155e75, 0 0 0 6px rgba(100, 222, 233, 0.18);
         }
+        .path-node-btn.locked {
+            background: #181b22;
+            border-color: #2a2f3b;
+            color: #64748b;
+            box-shadow: 0 5px 0 #0f1116;
+        }
+        .path-node-label {
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: #cbd5e1;
+            margin-top: 6px;
+            text-align: center;
+            max-width: 185px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .offset-left { transform: translateX(-32px); }
+        .offset-center { transform: translateX(0px); }
+        .offset-right { transform: translateX(32px); }
+
+        #scoutBoard { width: 100%; }
 
         .lesson-status-pill {
             display: inline-flex;
@@ -201,6 +270,7 @@
         }
         .habit-fill {
             height: 100%;
+            width: 0%;
             background: #64dee9;
             border-radius: 999px;
             transition: width 0.35s ease;
@@ -216,10 +286,25 @@
             border-left: 3px solid #64dee9;
             border-radius: 8px;
         }
-        .checklist-box li {
-            margin-bottom: 6px;
+        .checklist-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            margin-bottom: 8px;
             color: #e2e8f0;
-            font-size: 0.92rem;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .checklist-item input[type="checkbox"] {
+            margin-top: 3px;
+            accent-color: #22c55e;
+            width: 15px;
+            height: 15px;
+            cursor: pointer;
+        }
+        .checklist-item.checked span {
+            text-decoration: line-through;
+            color: #94a3b8;
         }
 
         .scout-btn {
@@ -227,11 +312,11 @@
             color: #fff;
             border: 1px solid #383e4a;
             border-radius: 8px;
-            padding: 9px 15px;
+            padding: 9px 14px;
             font-weight: 600;
             cursor: pointer;
             text-decoration: none;
-            font-size: 0.88rem;
+            font-size: 0.86rem;
             display: inline-flex;
             align-items: center;
             gap: 7px;
@@ -271,33 +356,37 @@
         <header class="top-header">
             <div class="brand">
                 <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
-                <h1>Ordered Elo Curriculum · {{ username }}</h1>
+                <h1>Ordered Elo Path · {{ username }}</h1>
             </div>
         </header>
 
-        <!-- Target Elo Goal Tracker -->
-        <div style="padding: 0 24px;">
+        <!-- Target Elo & XP Goal Tracker -->
+        <div style="padding: 0 20px;">
             <div class="elo-goal-card">
                 <div class="elo-top-row">
                     <div>
                         <div style="font-size:0.78rem; color:#64dee9; text-transform:uppercase; letter-spacing:0.06em; font-weight:800;" id="stageBadgeLabel">
                             Stage {{ active_stage }} Curriculum · {{ report.record_summary }}
                         </div>
-                        <div style="font-size:1.3rem; font-weight:800; color:#fff; margin-top:2px;">
+                        <div style="font-size:1.26rem; font-weight:800; color:#fff; margin-top:2px;">
                             Current Rating: <span style="color:#64dee9;" id="liveRatingText">{{ safe_live_rating }}</span>
                             &rarr; Goal: <span style="color:#4ade80;" id="goalRatingText">{{ report.suggested_target_elo | default(safe_live_rating + 100) }}</span>
                         </div>
                     </div>
 
                     <div class="elo-controls">
-                        <label for="targetEloInput" style="font-size:0.85rem; color:#cbd5e1; font-weight:600;">Target Elo:</label>
+                        <div class="stat-chip" style="border-color:#f59e0b; color:#fbbf24;">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            <span id="scoutXpText">0 XP</span>
+                        </div>
+                        <label for="targetEloInput" style="font-size:0.84rem; color:#cbd5e1; font-weight:600;">Target Elo:</label>
                         <input type="number" id="targetEloInput" class="elo-input" step="50" min="300" max="3200">
                         <a href="/scout?refresh=1&stage={{ active_stage }}" class="scout-btn" id="refreshGamesLink">
                             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#64dee9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
                             <span>Check New Games</span>
                         </a>
                         <a href="/puzzles" class="scout-btn primary">
-                            <span>Practice Tactics</span>
+                            <span>Tactics Path</span>
                             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                         </a>
                     </div>
@@ -307,46 +396,53 @@
                     <div class="elo-bar-fill" id="eloProgressFill"></div>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:#94a3b8; margin-top:6px;">
-                    <span id="lessonsCompletedSummary">0 / 4 Ordered Lessons Completed</span>
+                    <span id="lessonsCompletedSummary">Stage {{ active_stage }}: 0 / 4 Path Steps Completed</span>
                     <span id="eloRemainingLabel" class="inline-flex-row">Calculating...</span>
                 </div>
             </div>
 
-            <!-- Auto-Appears When All 4 Lessons Are Done & Rating < Target Elo -->
+            <!-- Auto-Appears Only After User Completes All 4 Steps in Current Stage -->
             <div class="stage-next-banner" id="nextStageBanner">
                 <div>
                     <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline" class="inline-flex-row">
                         <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-                        <span>Stage {{ active_stage }} Lessons Completed!</span>
+                        <span>Stage {{ active_stage }} Path Completed!</span>
                     </div>
                     <div style="font-size:0.88rem; color:#cbd5e1; margin-top:3px;" id="nextStageSubtext">
-                        You're still climbing toward your target rating. Generate 4 deeper, next-level lessons from your latest games.
+                        Ready for the next stage of your Elo climb.
                     </div>
                 </div>
                 <button type="button" class="scout-btn success" id="generateNextStageBtn">
                     <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>
-                    <span>Generate Stage {{ active_stage + 1 }} Lessons</span>
+                    <span>Unlock Stage {{ active_stage + 1 }} Path</span>
                 </button>
             </div>
         </div>
 
         <div class="scout-layout">
-            <!-- Left: Interactive Lesson Board -->
-            <div class="scout-board-card">
+            <!-- Left: Duolingo / Chess.com Winding Curriculum Path -->
+            <div class="scout-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <strong style="color:#fff; font-size:0.98rem;">Elo Path</strong>
+                    <span style="font-size:0.78rem; color:#94a3b8;" id="pathProgressTag">0 / 4 Done</span>
+                </div>
+                <div class="path-scroll" id="scoutPathContainer"></div>
+            </div>
+
+            <!-- Middle: Interactive Lesson Board -->
+            <div class="scout-card">
                 <div id="scoutBoard"></div>
                 <div style="margin-top:12px; font-size:0.86rem; color:#94a3b8; text-align:center;" id="boardCaption">
                     Position from your recent games
                 </div>
             </div>
 
-            <!-- Right: Ordered Sequential Lessons (1 -> 2 -> 3 -> 4) -->
-            <div class="scout-lesson-card">
-                <div class="ordered-steps-bar" id="orderedStepsBar"></div>
-
+            <!-- Right: Active Lesson & Habit Goal -->
+            <div class="scout-card">
                 <div id="lessonContainer">
                     <span class="lesson-status-pill pill-active" id="lessonStatusPill">
                         <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-                        <span>Lesson 1 of 4 · Current Step</span>
+                        <span>Step 1 of 4 · Current Step</span>
                     </span>
                     <h2 id="lessonTitle" style="margin:4px 0 6px 0; color:#fff;">Loading ordered curriculum...</h2>
                     <p id="lessonMeta" style="margin:0 0 10px 0; color:#94a3b8; font-size:0.9rem;"></p>
@@ -357,6 +453,7 @@
 
                     <p id="lessonExplanation" style="color:#e2e8f0; line-height:1.58; font-size:0.95rem;"></p>
 
+                    <!-- Habit Goal Meter: Always starts at 0 / target until the user practices it -->
                     <div class="habit-meter-box">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                             <strong style="color:#fff; font-size:0.9rem;" id="habitGoalText">Habit Goal</strong>
@@ -365,13 +462,20 @@
                         <div class="habit-track">
                             <div class="habit-fill" id="habitFillBar"></div>
                         </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; gap:8px;">
+                            <span style="font-size:0.78rem; color:#94a3b8;">Log a game where you applied this habit:</span>
+                            <button type="button" class="scout-btn" id="logHabitRepBtn" style="padding:5px 11px; font-size:0.8rem;">
+                                <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#64dee9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                                <span>+1 Game Applied</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="checklist-box">
-                        <div style="font-weight:700; color:#64dee9; font-size:0.86rem; margin-bottom:8px; text-transform:uppercase;">
+                        <div style="font-weight:700; color:#64dee9; font-size:0.84rem; margin-bottom:8px; text-transform:uppercase;">
                             Step-by-Step Action Checklist
                         </div>
-                        <ul id="actionChecklist" style="margin:0; padding-left:18px;"></ul>
+                        <div id="actionChecklist"></div>
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
@@ -379,10 +483,10 @@
                         <div style="display:flex; gap:8px;">
                             <button type="button" class="scout-btn" id="toggleCompleteBtn">
                                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-                                <span>Complete Lesson</span>
+                                <span>Complete Step (+50 XP)</span>
                             </button>
                             <button type="button" class="scout-btn primary" id="nextLessonBtn">
-                                <span>Next Lesson</span>
+                                <span>Next Step</span>
                                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                             </button>
                         </div>
@@ -412,8 +516,11 @@
             trophySm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
             trophyLg: `<svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
             rocket: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`,
+            checkLg: `<svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+            starLg: `<svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
             checkCircleSm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>`,
             targetSm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`,
+            lock: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
             lockSm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
             check: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
             undo: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
@@ -425,7 +532,8 @@
         let liveRating = meta.liveRating;
         let lessons = report.lessons || [];
 
-        const userKey = "chessalyze_ordered_elo_plan_" + meta.username.toLowerCase();
+        // Fresh storage key so no lesson or habit starts pre-fulfilled
+        const userKey = "chessalyze_path_progress_v2_" + meta.username.toLowerCase();
         let savedState = {};
         try {
             savedState = JSON.parse(localStorage.getItem(userKey) || "{}");
@@ -433,11 +541,38 @@
 
         const startRating = savedState.startRating || report.current_rating || liveRating;
         let targetRating = savedState.targetRating || report.suggested_target_elo || (liveRating + 100);
+        let scoutXp = savedState.scoutXp || 0;
         let completedByStage = savedState.completedByStage || {};
+        let habitRepsByStage = savedState.habitRepsByStage || {};
+        let checklistByStage = savedState.checklistByStage || {};
         let completedTitles = new Set(savedState.completedTitles || []);
 
         function getStageCompletedSet() {
             return new Set(completedByStage[String(currentStage)] || []);
+        }
+
+        function getHabitReps(idx) {
+            const stageMap = habitRepsByStage[String(currentStage)] || {};
+            return stageMap[String(idx)] || 0; // Always starts at 0 until user logs progress
+        }
+
+        function setHabitReps(idx, val) {
+            if (!habitRepsByStage[String(currentStage)]) {
+                habitRepsByStage[String(currentStage)] = {};
+            }
+            habitRepsByStage[String(currentStage)][String(idx)] = val;
+        }
+
+        function getCheckedItemsSet(idx) {
+            const stageMap = checklistByStage[String(currentStage)] || {};
+            return new Set(stageMap[String(idx)] || []);
+        }
+
+        function setCheckedItemsSet(idx, setObj) {
+            if (!checklistByStage[String(currentStage)]) {
+                checklistByStage[String(currentStage)] = {};
+            }
+            checklistByStage[String(currentStage)][String(idx)] = Array.from(setObj);
         }
 
         function saveState(stageSet) {
@@ -446,16 +581,19 @@
                 localStorage.setItem(userKey, JSON.stringify({
                     startRating: startRating,
                     targetRating: targetRating,
+                    scoutXp: scoutXp,
                     completedByStage: completedByStage,
+                    habitRepsByStage: habitRepsByStage,
+                    checklistByStage: checklistByStage,
                     completedTitles: Array.from(completedTitles)
                 }));
             } catch (e) {}
         }
 
+        // A step is ONLY completed when the user explicitly completes it or hits the full habit target
         function isLessonCompleted(lesson, idx) {
             const stageSet = getStageCompletedSet();
-            const autoDone = lesson.habit_progress && lesson.habit_progress.completed;
-            return Boolean(autoDone || stageSet.has(idx));
+            return stageSet.has(idx);
         }
 
         function isLessonUnlocked(idx) {
@@ -465,10 +603,11 @@
 
         function updateEloAndStageBanner() {
             document.getElementById("stageBadgeLabel").textContent =
-                `Stage ${currentStage} Ordered Plan · ${report.record_summary || ""}`;
+                `Stage ${currentStage} Ordered Path · ${report.record_summary || ""}`;
             document.getElementById("liveRatingText").textContent = liveRating;
             document.getElementById("goalRatingText").textContent = targetRating;
             document.getElementById("targetEloInput").value = targetRating;
+            document.getElementById("scoutXpText").textContent = `${scoutXp} XP`;
             document.getElementById("refreshGamesLink").href = `/scout?refresh=1&stage=${currentStage}&target_elo=${targetRating}`;
 
             const span = Math.max(50, targetRating - startRating);
@@ -486,17 +625,18 @@
 
             const doneCount = lessons.filter((l, i) => isLessonCompleted(l, i)).length;
             document.getElementById("lessonsCompletedSummary").textContent =
-                `Stage ${currentStage}: ${doneCount} / ${lessons.length} Ordered Lessons Completed`;
+                `Stage ${currentStage}: ${doneCount} / ${lessons.length} Path Steps Completed`;
+            document.getElementById("pathProgressTag").textContent = `${doneCount} / ${lessons.length} Done`;
 
             const bannerEl = document.getElementById("nextStageBanner");
             if (lessons.length > 0 && doneCount === lessons.length && liveRating < targetRating) {
                 bannerEl.style.display = "flex";
                 document.getElementById("nextStageHeadline").innerHTML =
-                    `${SVG.trophyLg} <span>All ${lessons.length} Lessons in Stage ${currentStage} Completed!</span>`;
+                    `${SVG.trophyLg} <span>Stage ${currentStage} Path Completed!</span>`;
                 document.getElementById("nextStageSubtext").textContent =
-                    `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Generate Stage ${currentStage + 1} with 4 deeper lessons to close the gap.`;
+                    `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Unlock Stage ${currentStage + 1} with 4 deeper steps.`;
                 document.getElementById("generateNextStageBtn").innerHTML =
-                    `${SVG.rocket} <span>Generate Stage ${currentStage + 1} Lessons</span>`;
+                    `${SVG.rocket} <span>Unlock Stage ${currentStage + 1} Path</span>`;
             } else {
                 bannerEl.style.display = "none";
             }
@@ -505,35 +645,55 @@
         let currentLessonIdx = 0;
         let board = null;
 
-        function renderOrderedSteps() {
-            const barEl = document.getElementById("orderedStepsBar");
-            barEl.innerHTML = "";
+        function renderWindingPath() {
+            const container = document.getElementById("scoutPathContainer");
+            container.innerHTML = "";
+            const offsets = ["offset-center", "offset-left", "offset-center", "offset-right"];
 
             lessons.forEach((lesson, idx) => {
-                const done = isLessonCompleted(lesson, idx);
-                const unlocked = isLessonUnlocked(idx);
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "step-node"
-                    + (idx === currentLessonIdx ? " active" : "")
-                    + (done ? " completed" : "")
-                    + (!unlocked ? " locked" : "");
-
-                let badgeHtml = "";
-                if (done) {
-                    badgeHtml = `${SVG.checkCircleSm} <span>Done</span>`;
-                } else if (unlocked) {
-                    badgeHtml = `<span>Step ${idx + 1}</span>`;
-                } else {
-                    badgeHtml = `${SVG.lockSm} <span>Step ${idx + 1}</span>`;
+                if (idx === 0) {
+                    const divTop = document.createElement("div");
+                    divTop.className = "level-divider";
+                    divTop.innerHTML = `<span>Stage ${currentStage} · Foundation</span><span>+200 XP</span>`;
+                    container.appendChild(divTop);
+                } else if (idx === 2) {
+                    const divMid = document.createElement("div");
+                    divMid.className = "level-divider";
+                    divMid.innerHTML = `<span>Stage ${currentStage} · Mastery</span><span>Boss Tier</span>`;
+                    container.appendChild(divMid);
                 }
 
-                btn.innerHTML = `
-                    <div class="inline-flex-row" style="font-size:0.74rem; color:${done ? '#4ade80' : '#64dee9'};">${badgeHtml} <span>· ${lesson.phase}</span></div>
-                    <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px;">${lesson.title}</div>
-                `;
+                const done = isLessonCompleted(lesson, idx);
+                const unlocked = isLessonUnlocked(idx);
+                const isCurrent = idx === currentLessonIdx;
+
+                const wrap = document.createElement("div");
+                wrap.className = "path-node-wrap " + offsets[idx % 4];
+
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "path-node-btn"
+                    + (done ? " solved" : "")
+                    + (isCurrent ? " current" : "")
+                    + (!unlocked && !done ? " locked" : "");
+
+                if (done) {
+                    btn.innerHTML = SVG.checkLg;
+                } else if (!unlocked) {
+                    btn.innerHTML = SVG.lock;
+                } else {
+                    btn.innerHTML = SVG.starLg;
+                }
+
                 btn.addEventListener("click", () => selectLesson(idx));
-                barEl.appendChild(btn);
+
+                const label = document.createElement("div");
+                label.className = "path-node-label";
+                label.textContent = `${idx + 1}. ${lesson.phase}: ${lesson.title}`;
+
+                wrap.appendChild(btn);
+                wrap.appendChild(label);
+                container.appendChild(wrap);
             });
         }
 
@@ -556,19 +716,19 @@
             const done = isLessonCompleted(lesson, idx);
             const unlocked = isLessonUnlocked(idx);
 
-            renderOrderedSteps();
+            renderWindingPath();
             updateEloAndStageBanner();
 
             const pill = document.getElementById("lessonStatusPill");
             if (done) {
                 pill.className = "lesson-status-pill pill-done";
-                pill.innerHTML = `${SVG.checkCircleSm} <span>Lesson ${idx + 1} of ${lessons.length} · Completed</span>`;
+                pill.innerHTML = `${SVG.checkCircleSm} <span>Step ${idx + 1} of ${lessons.length} · Completed</span>`;
             } else if (unlocked) {
                 pill.className = "lesson-status-pill pill-active";
-                pill.innerHTML = `${SVG.targetSm} <span>Lesson ${idx + 1} of ${lessons.length} · Current Step</span>`;
+                pill.innerHTML = `${SVG.targetSm} <span>Step ${idx + 1} of ${lessons.length} · Active Goal</span>`;
             } else {
                 pill.className = "lesson-status-pill pill-locked";
-                pill.innerHTML = `${SVG.lockSm} <span>Lesson ${idx + 1} of ${lessons.length} · Complete Lesson ${idx} First (Previewing)</span>`;
+                pill.innerHTML = `${SVG.lockSm} <span>Step ${idx + 1} of ${lessons.length} · Complete Step ${idx} First</span>`;
             }
 
             document.getElementById("lessonTitle").textContent = `${idx + 1}. ${lesson.phase}: ${lesson.title}`;
@@ -577,28 +737,54 @@
             document.getElementById("coreConceptText").textContent = lesson.core_concept || lesson.habit_goal;
             document.getElementById("lessonExplanation").textContent = lesson.lesson_explanation;
 
-            const hp = lesson.habit_progress || { count: 0, total: 10, target: 6, completed: false };
-            const effectiveCount = done ? Math.max(hp.count, hp.target) : hp.count;
-            const habitPct = Math.min(100, Math.round((effectiveCount / Math.max(1, hp.target)) * 100));
+            // Habit Goal starts at 0 / target and only increments when user logs reps or completes the step
+            const hp = lesson.habit_progress || { target: 6 };
+            const targetReps = Math.max(1, hp.target || 6);
+            const currentReps = done ? targetReps : Math.min(targetReps, getHabitReps(idx));
+            const habitPct = Math.min(100, Math.round((currentReps / targetReps) * 100));
 
             document.getElementById("habitGoalText").textContent = lesson.habit_goal;
-            document.getElementById("habitCountText").textContent = `${effectiveCount} / ${hp.target} recent games`;
+            document.getElementById("habitCountText").textContent = `${currentReps} / ${targetReps} games`;
             const fillEl = document.getElementById("habitFillBar");
             fillEl.style.width = habitPct + "%";
             fillEl.className = "habit-fill" + (done ? " done" : "");
 
+            // Interactive Action Checklist (all unchecked by default until user checks them)
             const listEl = document.getElementById("actionChecklist");
             listEl.innerHTML = "";
-            (lesson.action_checklist || []).forEach(item => {
-                const li = document.createElement("li");
-                li.textContent = item;
-                listEl.appendChild(li);
+            const checkedSet = getCheckedItemsSet(idx);
+            (lesson.action_checklist || []).forEach((item, itemIdx) => {
+                const row = document.createElement("label");
+                const isChecked = done || checkedSet.has(itemIdx);
+                row.className = "checklist-item" + (isChecked ? " checked" : "");
+
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.checked = isChecked;
+                cb.addEventListener("change", () => {
+                    const updatedSet = getCheckedItemsSet(idx);
+                    if (cb.checked) {
+                        updatedSet.add(itemIdx);
+                    } else {
+                        updatedSet.delete(itemIdx);
+                    }
+                    setCheckedItemsSet(idx, updatedSet);
+                    saveState(getStageCompletedSet());
+                    row.className = "checklist-item" + (cb.checked ? " checked" : "");
+                });
+
+                const span = document.createElement("span");
+                span.textContent = item;
+
+                row.appendChild(cb);
+                row.appendChild(span);
+                listEl.appendChild(row);
             });
 
             document.getElementById("eloImpactText").textContent = lesson.elo_impact || "+25–40 Elo Impact";
             document.getElementById("toggleCompleteBtn").innerHTML = done
                 ? `${SVG.undo} <span>Mark Incomplete</span>`
-                : `${SVG.check} <span>Complete Lesson</span>`;
+                : `${SVG.check} <span>Complete Step (+50 XP)</span>`;
             document.getElementById("boardCaption").textContent =
                 `Game #${lesson.game_number} vs ${lesson.opponent} — Move ${lesson.move_number}: ${lesson.move_san}`;
 
@@ -619,6 +805,25 @@
             highlightSquares(lesson.from, lesson.to);
         }
 
+        // +1 Game Applied button for habit meter
+        document.getElementById("logHabitRepBtn").addEventListener("click", () => {
+            if (!lessons.length) return;
+            const lesson = lessons[currentLessonIdx];
+            const targetReps = Math.max(1, (lesson.habit_progress && lesson.habit_progress.target) || 6);
+            const nextReps = Math.min(targetReps, getHabitReps(currentLessonIdx) + 1);
+            setHabitReps(currentLessonIdx, nextReps);
+            scoutXp += 10;
+
+            const stageSet = getStageCompletedSet();
+            if (nextReps >= targetReps && !stageSet.has(currentLessonIdx)) {
+                stageSet.add(currentLessonIdx);
+                scoutXp += 50;
+                if (lesson && lesson.title) completedTitles.add(lesson.title);
+            }
+            saveState(stageSet);
+            selectLesson(currentLessonIdx);
+        });
+
         document.getElementById("targetEloInput").addEventListener("change", (e) => {
             const val = parseInt(e.target.value, 10);
             if (val && val >= 300 && val <= 3200) {
@@ -633,8 +838,10 @@
             const lesson = lessons[currentLessonIdx];
             if (stageSet.has(currentLessonIdx)) {
                 stageSet.delete(currentLessonIdx);
+                setHabitReps(currentLessonIdx, 0);
             } else {
                 stageSet.add(currentLessonIdx);
+                scoutXp += 50;
                 if (lesson && lesson.title) completedTitles.add(lesson.title);
             }
             saveState(stageSet);
@@ -656,7 +863,7 @@
         document.getElementById("generateNextStageBtn").addEventListener("click", async () => {
             const btn = document.getElementById("generateNextStageBtn");
             btn.disabled = true;
-            btn.innerHTML = `${SVG.hourglass} <span>Building Stage ${currentStage + 1} Curriculum...</span>`;
+            btn.innerHTML = `${SVG.hourglass} <span>Building Stage ${currentStage + 1} Path...</span>`;
 
             lessons.forEach(l => { if (l.title) completedTitles.add(l.title); });
             saveState(getStageCompletedSet());
