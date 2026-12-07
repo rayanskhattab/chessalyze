@@ -12,8 +12,58 @@ from google import genai
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from pydantic import BaseModel
-
+import time
 app = Flask(__name__)
+
+
+_GAMES_CACHE = {}  # {username: (timestamp, games_list)}
+
+
+def get_recent_games(username):
+    key = username.lower()
+    now = time.time()
+    if key in _GAMES_CACHE and (now - _GAMES_CACHE[key][0]) < 300:
+        return _GAMES_CACHE[key][1]
+
+    gamesurl = "https://api.chess.com/pub/player/" + key + "/games/archives"
+    gamesresponse = requests.get(gamesurl, headers=CHESS_COM_HEADERS, timeout=10)
+    if gamesresponse.status_code != 200:
+        return None
+
+    gamesdata = gamesresponse.json()
+    archives = gamesdata.get("archives", [])
+    reverse_archives = archives[::-1]
+    allgames = []
+
+    for archive in reverse_archives:
+        archiveresponse = requests.get(archive, headers=CHESS_COM_HEADERS, timeout=10)
+        if archiveresponse.status_code != 200:
+            continue
+        archivedata = archiveresponse.json()
+        monthlygames = archivedata.get("games", [])[::-1]
+        allgames.extend(monthlygames)
+        if len(allgames) >= 30:
+            break
+
+    formatted_games = []
+    for g in allgames[:30]:
+        if not g.get("pgn"):
+            continue
+        is_white = g.get("white", {}).get("username", "").lower() == key
+        player_side = g.get("white", {}) if is_white else g.get("black", {})
+        opponent_side = g.get("black", {}) if is_white else g.get("white", {})
+
+        formatted_games.append({
+            "uuid": g.get("uuid", ""),
+            "time_class": g.get("time_class", "rapid"),
+            "result": player_side.get("result", "unknown"),
+            "opponent": opponent_side.get("username", "Unknown"),
+            "opponent_rating": opponent_side.get("rating", "?"),
+            "pgn": g.get("pgn", "")
+        })
+
+    _GAMES_CACHE[key] = (now, formatted_games)
+    return formatted_games
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = "/tmp/analysis_cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -25,21 +75,21 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 from concurrent.futures import ThreadPoolExecutor
 
 CHESS_API_URL = "https://chess-api.com/v1"
+chess_api_session = requests.Session()
 
 
-def fetch_chess_api_eval(fen, depth=12):
+def fetch_chess_api_eval(fen, depth=10):
     try:
-        res = requests.post(
+        res = chess_api_session.post(
             CHESS_API_URL,
             json={"fen": fen, "depth": depth},
-            timeout=10
+            timeout=4
         )
         if res.status_code == 200:
             return res.json()
     except Exception as e:
         print("CHESS-API ERROR:", repr(e))
     return None
-
 
 
 CHESS_COM_HEADERS = {
@@ -192,9 +242,9 @@ def generate_scouting_report(username, games):
     )
 
     fallback_models = [
-        "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
         "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
     ]
 
     for model_name in fallback_models:
@@ -442,7 +492,7 @@ def analyze_game(pgn):
         fens.append(board.fen())
 
     # Query chess-api.com concurrently (8 workers keeps it fast without rate-limiting)
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         eval_results = list(pool.map(fetch_chess_api_eval, fens))
 
     def parse_white_cp(data):
