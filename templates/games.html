@@ -63,6 +63,11 @@
                 <button type="submit">Load Games</button>
             </form>
         </main>
+        <form action="/scout" method="POST" onsubmit="const btn = this.querySelector('button'); btn.disabled = true; btn.textContent = '⏳ Building 25-Game Walkthrough...';">
+    <button type="submit" class="scout-btn">
+        ✨ AI Coach: Scout My Last 25 Games
+    </button>
+</form>
 
         {% else %}
         <!-- Full-Screen Scrollable Games Grid -->
