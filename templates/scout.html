@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
-    <title>Ordered Elo Roadmap &amp; Path - Chessalyze</title>
+    <title>Interactive Elo Path - Chessalyze</title>
     <style>
         .ui-icon {
             width: 16px;
@@ -35,7 +35,6 @@
             gap: 7px;
         }
 
-        /* Top Elo + XP Goal Ribbon */
         .elo-goal-card {
             max-width: 1180px;
             margin: 18px auto 0 auto;
@@ -110,13 +109,12 @@
             gap: 14px;
         }
 
-        /* 3-Column Layout: Winding Path | Board | Active Lesson */
         .scout-layout {
             display: grid;
-            grid-template-columns: 300px minmax(330px, 430px) 1fr;
+            grid-template-columns: 290px minmax(340px, 440px) 1fr;
             gap: 22px;
             max-width: 1180px;
-            margin: 22px auto;
+            margin: 22px auto 40px auto;
             padding: 0 20px;
             align-items: start;
         }
@@ -131,9 +129,9 @@
             box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
         }
 
-        /* Duolingo / Chess.com Winding Lesson Path */
+        /* Winding Duolingo / Chess.com Path */
         .path-scroll {
-            max-height: 560px;
+            max-height: 580px;
             overflow-y: auto;
             padding: 6px 4px;
             display: flex;
@@ -162,7 +160,6 @@
             flex-direction: column;
             align-items: center;
             width: 100%;
-            position: relative;
         }
         .path-node-btn {
             width: 66px;
@@ -172,18 +169,14 @@
             background: #1f2430;
             color: #fff;
             font-weight: 900;
-            font-size: 1rem;
             cursor: pointer;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
             box-shadow: 0 6px 0 #11141c;
-            transition: transform 0.12s ease, box-shadow 0.12s ease;
+            transition: transform 0.12s ease;
         }
-        .path-node-btn:hover {
-            transform: translateY(-2px);
-        }
+        .path-node-btn:hover { transform: translateY(-2px); }
         .path-node-btn.solved {
             background: #166534;
             border-color: #22c55e;
@@ -211,11 +204,43 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .offset-left { transform: translateX(-32px); }
+        .offset-left { transform: translateX(-30px); }
         .offset-center { transform: translateX(0px); }
-        .offset-right { transform: translateX(32px); }
+        .offset-right { transform: translateX(30px); }
 
         #scoutBoard { width: 100%; }
+
+        /* Interactive Drill Feedback Banner */
+        .drill-feedback-box {
+            margin-top: 12px;
+            padding: 11px 14px;
+            border-radius: 10px;
+            background: #1b202b;
+            border: 1px solid #313a4b;
+            color: #e2e8f0;
+            font-size: 0.87rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .drill-feedback-box.success {
+            background: rgba(34, 197, 94, 0.16);
+            border-color: #22c55e;
+            color: #86efac;
+        }
+        .drill-feedback-box.error {
+            background: rgba(239, 68, 68, 0.16);
+            border-color: #ef4444;
+            color: #fca5a5;
+        }
+        .drill-controls-row {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
 
         .lesson-status-pill {
             display: inline-flex;
@@ -312,14 +337,14 @@
             color: #fff;
             border: 1px solid #383e4a;
             border-radius: 8px;
-            padding: 9px 14px;
+            padding: 8px 13px;
             font-weight: 600;
             cursor: pointer;
             text-decoration: none;
-            font-size: 0.86rem;
+            font-size: 0.84rem;
             display: inline-flex;
             align-items: center;
-            gap: 7px;
+            gap: 6px;
         }
         .scout-btn:hover { border-color: #64dee9; color: #64dee9; }
         .scout-btn.primary {
@@ -337,7 +362,13 @@
         }
         .scout-btn.success:hover { color: #052e16; opacity: 0.92; }
         .sq-highlight {
-            box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.85);
+            box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.9);
+        }
+        .sq-hint {
+            box-shadow: inset 0 0 0 999px rgba(250, 204, 21, 0.35);
+        }
+        .sq-wrong {
+            box-shadow: inset 0 0 0 999px rgba(239, 68, 68, 0.38);
         }
     </style>
 </head>
@@ -356,7 +387,7 @@
         <header class="top-header">
             <div class="brand">
                 <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
-                <h1>Ordered Elo Path · {{ username }}</h1>
+                <h1>Interactive Elo Path · {{ username }}</h1>
             </div>
         </header>
 
@@ -396,12 +427,12 @@
                     <div class="elo-bar-fill" id="eloProgressFill"></div>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:#94a3b8; margin-top:6px;">
-                    <span id="lessonsCompletedSummary">Stage {{ active_stage }}: 0 / 4 Path Steps Completed</span>
+                    <span id="lessonsCompletedSummary">Stage {{ active_stage }}: 0 / 4 Interactive Drills Completed</span>
                     <span id="eloRemainingLabel" class="inline-flex-row">Calculating...</span>
                 </div>
             </div>
 
-            <!-- Auto-Appears Only After User Completes All 4 Steps in Current Stage -->
+            <!-- Auto-Appears When All 4 Drills in Current Stage Are Completed -->
             <div class="stage-next-banner" id="nextStageBanner">
                 <div>
                     <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline" class="inline-flex-row">
@@ -420,7 +451,7 @@
         </div>
 
         <div class="scout-layout">
-            <!-- Left: Duolingo / Chess.com Winding Curriculum Path -->
+            <!-- Left: Duolingo / Chess.com Winding Path -->
             <div class="scout-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <strong style="color:#fff; font-size:0.98rem;">Elo Path</strong>
@@ -429,20 +460,44 @@
                 <div class="path-scroll" id="scoutPathContainer"></div>
             </div>
 
-            <!-- Middle: Interactive Lesson Board -->
+            <!-- Middle: Interactive Playable Lesson Drill Board -->
             <div class="scout-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <span style="font-size:0.8rem; font-weight:800; color:#64dee9; text-transform:uppercase;" id="drillModeTag">
+                        Interactive Coach Drill
+                    </span>
+                    <button type="button" class="scout-btn" id="togglePlayedBtn" style="padding:5px 10px; font-size:0.78rem;">
+                        Show Game Move
+                    </button>
+                </div>
+
                 <div id="scoutBoard"></div>
-                <div style="margin-top:12px; font-size:0.86rem; color:#94a3b8; text-align:center;" id="boardCaption">
-                    Position from your recent games
+
+                <div class="drill-feedback-box" id="drillFeedbackBox">
+                    <span>Drag a piece on the board to play the better move!</span>
+                </div>
+
+                <div class="drill-controls-row">
+                    <button type="button" class="scout-btn" id="drillHintBtn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+                        <span>Hint</span>
+                    </button>
+                    <button type="button" class="scout-btn" id="drillResetBtn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+                        <span>Reset Drill</span>
+                    </button>
+                    <button type="button" class="scout-btn primary" id="drillSolutionBtn">
+                        <span>Show Best Move</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- Right: Active Lesson & Habit Goal -->
+            <!-- Right: Lesson Explanation, Habit Goal & Checklist -->
             <div class="scout-card">
                 <div id="lessonContainer">
                     <span class="lesson-status-pill pill-active" id="lessonStatusPill">
                         <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-                        <span>Step 1 of 4 · Current Step</span>
+                        <span>Step 1 of 4 · Interactive Drill</span>
                     </span>
                     <h2 id="lessonTitle" style="margin:4px 0 6px 0; color:#fff;">Loading ordered curriculum...</h2>
                     <p id="lessonMeta" style="margin:0 0 10px 0; color:#94a3b8; font-size:0.9rem;"></p>
@@ -453,7 +508,7 @@
 
                     <p id="lessonExplanation" style="color:#e2e8f0; line-height:1.58; font-size:0.95rem;"></p>
 
-                    <!-- Habit Goal Meter: Always starts at 0 / target until the user practices it -->
+                    <!-- Habit Goal Meter (starts strictly at 0 / target) -->
                     <div class="habit-meter-box">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                             <strong style="color:#fff; font-size:0.9rem;" id="habitGoalText">Habit Goal</strong>
@@ -524,6 +579,7 @@
             lockSm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
             check: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
             undo: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
+            errSm: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`,
             hourglass: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`,
             alert: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`
         };
@@ -532,8 +588,7 @@
         let liveRating = meta.liveRating;
         let lessons = report.lessons || [];
 
-        // Fresh storage key so no lesson or habit starts pre-fulfilled
-        const userKey = "chessalyze_path_progress_v2_" + meta.username.toLowerCase();
+        const userKey = "chessalyze_path_progress_v3_" + meta.username.toLowerCase();
         let savedState = {};
         try {
             savedState = JSON.parse(localStorage.getItem(userKey) || "{}");
@@ -553,7 +608,7 @@
 
         function getHabitReps(idx) {
             const stageMap = habitRepsByStage[String(currentStage)] || {};
-            return stageMap[String(idx)] || 0; // Always starts at 0 until user logs progress
+            return stageMap[String(idx)] || 0;
         }
 
         function setHabitReps(idx, val) {
@@ -590,10 +645,8 @@
             } catch (e) {}
         }
 
-        // A step is ONLY completed when the user explicitly completes it or hits the full habit target
         function isLessonCompleted(lesson, idx) {
-            const stageSet = getStageCompletedSet();
-            return stageSet.has(idx);
+            return getStageCompletedSet().has(idx);
         }
 
         function isLessonUnlocked(idx) {
@@ -603,7 +656,7 @@
 
         function updateEloAndStageBanner() {
             document.getElementById("stageBadgeLabel").textContent =
-                `Stage ${currentStage} Ordered Path · ${report.record_summary || ""}`;
+                `Stage ${currentStage} Interactive Path · ${report.record_summary || ""}`;
             document.getElementById("liveRatingText").textContent = liveRating;
             document.getElementById("goalRatingText").textContent = targetRating;
             document.getElementById("targetEloInput").value = targetRating;
@@ -625,7 +678,7 @@
 
             const doneCount = lessons.filter((l, i) => isLessonCompleted(l, i)).length;
             document.getElementById("lessonsCompletedSummary").textContent =
-                `Stage ${currentStage}: ${doneCount} / ${lessons.length} Path Steps Completed`;
+                `Stage ${currentStage}: ${doneCount} / ${lessons.length} Interactive Drills Completed`;
             document.getElementById("pathProgressTag").textContent = `${doneCount} / ${lessons.length} Done`;
 
             const bannerEl = document.getElementById("nextStageBanner");
@@ -634,7 +687,7 @@
                 document.getElementById("nextStageHeadline").innerHTML =
                     `${SVG.trophyLg} <span>Stage ${currentStage} Path Completed!</span>`;
                 document.getElementById("nextStageSubtext").textContent =
-                    `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Unlock Stage ${currentStage + 1} with 4 deeper steps.`;
+                    `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Unlock Stage ${currentStage + 1} with 4 deeper interactive drills.`;
                 document.getElementById("generateNextStageBtn").innerHTML =
                     `${SVG.rocket} <span>Unlock Stage ${currentStage + 1} Path</span>`;
             } else {
@@ -644,6 +697,138 @@
 
         let currentLessonIdx = 0;
         let board = null;
+        let drillGame = null;
+        let showingOriginalGameMove = false;
+
+        function clearBoardHighlights() {
+            document.querySelectorAll("#scoutBoard [class*='square-']").forEach(sq => {
+                sq.classList.remove("sq-highlight", "sq-hint", "sq-wrong");
+            });
+        }
+
+        function highlightSquare(sq, cls = "sq-highlight") {
+            if (!sq) return;
+            const el = document.querySelector(`#scoutBoard .square-${sq}`);
+            if (el) el.classList.add(cls);
+        }
+
+        function setDrillFeedback(type, html) {
+            const box = document.getElementById("drillFeedbackBox");
+            box.className = "drill-feedback-box" + (type ? " " + type : "");
+            box.innerHTML = html;
+        }
+
+        function initInteractiveDrillBoard(lesson) {
+            showingOriginalGameMove = false;
+            document.getElementById("togglePlayedBtn").textContent = "Show Game Move";
+            document.getElementById("drillModeTag").textContent = "Interactive Coach Drill";
+
+            // Start right BEFORE the critical move so the user can play the improvement!
+            const startFen = lesson.before_fen || lesson.fen || "start";
+            drillGame = new Chess(startFen);
+
+            if (!board) {
+                board = Chessboard("scoutBoard", {
+                    position: startFen,
+                    orientation: lesson.orientation || "white",
+                    draggable: true,
+                    pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png",
+                    onDragStart: onDrillDragStart,
+                    onDrop: onDrillDrop,
+                    onSnapEnd: () => board && board.position(drillGame.fen())
+                });
+                window.addEventListener("resize", () => board && board.resize());
+            } else {
+                board.orientation(lesson.orientation || "white");
+                board.position(startFen, false);
+                board.resize();
+            }
+
+            clearBoardHighlights();
+            const sideText = lesson.color || "White";
+            setDrillFeedback("", `<span>Your turn (${sideText}): Find the strongest move instead of <strong>${lesson.move_san}</strong>.</span>`);
+        }
+
+        function onDrillDragStart(source, piece) {
+            if (showingOriginalGameMove || !drillGame || drillGame.game_over()) return false;
+            if ((drillGame.turn() === "w" && piece.search(/^b/) !== -1) ||
+                (drillGame.turn() === "b" && piece.search(/^w/) !== -1)) {
+                return false;
+            }
+        }
+
+        function onDrillDrop(source, target) {
+            const lesson = lessons[currentLessonIdx];
+            if (!lesson || !drillGame) return "snapback";
+
+            const move = drillGame.move({ from: source, to: target, promotion: "q" });
+            if (move === null) return "snapback";
+
+            const playedUci = source + target + (move.promotion || "");
+            const targetBestUci = lesson.best_uci || "";
+            const originalBadUci = lesson.played_uci || "";
+
+            // Check if user played the same mistake from their game
+            if (originalBadUci && originalBadUci !== targetBestUci && originalBadUci.startsWith(source + target)) {
+                drillGame.undo();
+                clearBoardHighlights();
+                highlightSquare(target, "sq-wrong");
+                setDrillFeedback("error", `${SVG.errSm} <span>That's <strong>${lesson.move_san}</strong> from your game! Try the core rule above to find a stronger move.</span>`);
+                return "snapback";
+            }
+
+            // Check if user found the best move (or checkmate!)
+            const isBestMatch = !targetBestUci || targetBestUci.startsWith(source + target) || drillGame.in_checkmate();
+            if (!isBestMatch) {
+                drillGame.undo();
+                clearBoardHighlights();
+                highlightSquare(target, "sq-wrong");
+                setDrillFeedback("error", `${SVG.errSm} <span>Legal move (${move.san}), but not the sharpest continuation. Click <strong>Hint</strong> or try again!</span>`);
+                return "snapback";
+            }
+
+            // Success! Mark drill & lesson complete and award +50 XP
+            clearBoardHighlights();
+            highlightSquare(source, "sq-highlight");
+            highlightSquare(target, "sq-highlight");
+
+            const stageSet = getStageCompletedSet();
+            let xpMsg = "";
+            if (!stageSet.has(currentLessonIdx)) {
+                stageSet.add(currentLessonIdx);
+                scoutXp += 50;
+                if (lesson.title) completedTitles.add(lesson.title);
+                saveState(stageSet);
+                xpMsg = " (+50 XP earned!)";
+            }
+
+            setDrillFeedback("success", `${SVG.checkCircleSm} <span>Excellent! <strong>${move.san}</strong> follows the lesson rule${xpMsg}</span>`);
+            renderWindingPath();
+            updateEloAndStageBanner();
+            updateLessonCompletionUI();
+        }
+
+        function updateLessonCompletionUI() {
+            const lesson = lessons[currentLessonIdx];
+            const done = isLessonCompleted(lesson, currentLessonIdx);
+            const unlocked = isLessonUnlocked(currentLessonIdx);
+
+            const pill = document.getElementById("lessonStatusPill");
+            if (done) {
+                pill.className = "lesson-status-pill pill-done";
+                pill.innerHTML = `${SVG.checkCircleSm} <span>Step ${currentLessonIdx + 1} of ${lessons.length} · Drill Solved</span>`;
+            } else if (unlocked) {
+                pill.className = "lesson-status-pill pill-active";
+                pill.innerHTML = `${SVG.targetSm} <span>Step ${currentLessonIdx + 1} of ${lessons.length} · Play Drill on Board</span>`;
+            } else {
+                pill.className = "lesson-status-pill pill-locked";
+                pill.innerHTML = `${SVG.lockSm} <span>Step ${currentLessonIdx + 1} of ${lessons.length} · Complete Step ${currentLessonIdx} First</span>`;
+            }
+
+            document.getElementById("toggleCompleteBtn").innerHTML = done
+                ? `${SVG.undo} <span>Mark Incomplete</span>`
+                : `${SVG.check} <span>Complete Step (+50 XP)</span>`;
+        }
 
         function renderWindingPath() {
             const container = document.getElementById("scoutPathContainer");
@@ -697,39 +882,15 @@
             });
         }
 
-        function highlightSquares(fromSq, toSq) {
-            document.querySelectorAll("#scoutBoard [class*='square-']").forEach(sq => sq.classList.remove("sq-highlight"));
-            if (fromSq) {
-                const f = document.querySelector(`#scoutBoard .square-${fromSq}`);
-                if (f) f.classList.add("sq-highlight");
-            }
-            if (toSq) {
-                const t = document.querySelector(`#scoutBoard .square-${toSq}`);
-                if (t) t.classList.add("sq-highlight");
-            }
-        }
-
         function selectLesson(idx) {
             if (!lessons.length) return;
             currentLessonIdx = idx;
             const lesson = lessons[idx];
             const done = isLessonCompleted(lesson, idx);
-            const unlocked = isLessonUnlocked(idx);
 
             renderWindingPath();
             updateEloAndStageBanner();
-
-            const pill = document.getElementById("lessonStatusPill");
-            if (done) {
-                pill.className = "lesson-status-pill pill-done";
-                pill.innerHTML = `${SVG.checkCircleSm} <span>Step ${idx + 1} of ${lessons.length} · Completed</span>`;
-            } else if (unlocked) {
-                pill.className = "lesson-status-pill pill-active";
-                pill.innerHTML = `${SVG.targetSm} <span>Step ${idx + 1} of ${lessons.length} · Active Goal</span>`;
-            } else {
-                pill.className = "lesson-status-pill pill-locked";
-                pill.innerHTML = `${SVG.lockSm} <span>Step ${idx + 1} of ${lessons.length} · Complete Step ${idx} First</span>`;
-            }
+            updateLessonCompletionUI();
 
             document.getElementById("lessonTitle").textContent = `${idx + 1}. ${lesson.phase}: ${lesson.title}`;
             document.getElementById("lessonMeta").textContent =
@@ -737,7 +898,6 @@
             document.getElementById("coreConceptText").textContent = lesson.core_concept || lesson.habit_goal;
             document.getElementById("lessonExplanation").textContent = lesson.lesson_explanation;
 
-            // Habit Goal starts at 0 / target and only increments when user logs reps or completes the step
             const hp = lesson.habit_progress || { target: 6 };
             const targetReps = Math.max(1, hp.target || 6);
             const currentReps = done ? targetReps : Math.min(targetReps, getHabitReps(idx));
@@ -749,7 +909,6 @@
             fillEl.style.width = habitPct + "%";
             fillEl.className = "habit-fill" + (done ? " done" : "");
 
-            // Interactive Action Checklist (all unchecked by default until user checks them)
             const listEl = document.getElementById("actionChecklist");
             listEl.innerHTML = "";
             const checkedSet = getCheckedItemsSet(idx);
@@ -763,11 +922,8 @@
                 cb.checked = isChecked;
                 cb.addEventListener("change", () => {
                     const updatedSet = getCheckedItemsSet(idx);
-                    if (cb.checked) {
-                        updatedSet.add(itemIdx);
-                    } else {
-                        updatedSet.delete(itemIdx);
-                    }
+                    if (cb.checked) updatedSet.add(itemIdx);
+                    else updatedSet.delete(itemIdx);
                     setCheckedItemsSet(idx, updatedSet);
                     saveState(getStageCompletedSet());
                     row.className = "checklist-item" + (cb.checked ? " checked" : "");
@@ -782,30 +938,57 @@
             });
 
             document.getElementById("eloImpactText").textContent = lesson.elo_impact || "+25–40 Elo Impact";
-            document.getElementById("toggleCompleteBtn").innerHTML = done
-                ? `${SVG.undo} <span>Mark Incomplete</span>`
-                : `${SVG.check} <span>Complete Step (+50 XP)</span>`;
-            document.getElementById("boardCaption").textContent =
-                `Game #${lesson.game_number} vs ${lesson.opponent} — Move ${lesson.move_number}: ${lesson.move_san}`;
-
-            const fen = lesson.fen || "start";
-            if (!board) {
-                board = Chessboard("scoutBoard", {
-                    position: fen,
-                    orientation: lesson.orientation || "white",
-                    draggable: false,
-                    pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
-                });
-                window.addEventListener("resize", () => board && board.resize());
-            } else {
-                board.orientation(lesson.orientation || "white");
-                board.position(fen, false);
-                board.resize();
-            }
-            highlightSquares(lesson.from, lesson.to);
+            initInteractiveDrillBoard(lesson);
         }
 
-        // +1 Game Applied button for habit meter
+        // Drill Controls: Hint, Reset, Show Best Move, and Toggle Game Move
+        document.getElementById("drillHintBtn").addEventListener("click", () => {
+            const lesson = lessons[currentLessonIdx];
+            if (!lesson || !lesson.best_uci) return;
+            clearBoardHighlights();
+            const fromSq = lesson.best_uci.slice(0, 2);
+            highlightSquare(fromSq, "sq-hint");
+            setDrillFeedback("", `<span>Hint: Move the highlighted piece on <strong>${fromSq.toUpperCase()}</strong>!</span>`);
+        });
+
+        document.getElementById("drillResetBtn").addEventListener("click", () => {
+            if (lessons[currentLessonIdx]) initInteractiveDrillBoard(lessons[currentLessonIdx]);
+        });
+
+        document.getElementById("drillSolutionBtn").addEventListener("click", () => {
+            const lesson = lessons[currentLessonIdx];
+            if (!lesson || !lesson.best_uci) return;
+            showingOriginalGameMove = false;
+            document.getElementById("togglePlayedBtn").textContent = "Show Game Move";
+            drillGame = new Chess(lesson.before_fen || lesson.fen || "start");
+            const fromSq = lesson.best_uci.slice(0, 2);
+            const toSq = lesson.best_uci.slice(2, 4);
+            const promo = lesson.best_uci[4] || "q";
+            const mv = drillGame.move({ from: fromSq, to: toSq, promotion: promo });
+            board.position(drillGame.fen(), true);
+            clearBoardHighlights();
+            highlightSquare(fromSq, "sq-highlight");
+            highlightSquare(toSq, "sq-highlight");
+            setDrillFeedback("success", `${SVG.checkCircleSm} <span>Recommended move: <strong>${mv ? mv.san : lesson.best_san}</strong>. Click <strong>Reset Drill</strong> to try it yourself!</span>`);
+        });
+
+        document.getElementById("togglePlayedBtn").addEventListener("click", () => {
+            const lesson = lessons[currentLessonIdx];
+            if (!lesson) return;
+            showingOriginalGameMove = !showingOriginalGameMove;
+            if (showingOriginalGameMove) {
+                document.getElementById("togglePlayedBtn").textContent = "Back to Drill";
+                document.getElementById("drillModeTag").textContent = "Original Game Position";
+                board.position(lesson.fen || "start", false);
+                clearBoardHighlights();
+                highlightSquare(lesson.from, "sq-wrong");
+                highlightSquare(lesson.to, "sq-wrong");
+                setDrillFeedback("error", `<span>Game #${lesson.game_number}: You played <strong>${lesson.move_san}</strong> here. Click <strong>Back to Drill</strong> to play the fix!</span>`);
+            } else {
+                initInteractiveDrillBoard(lesson);
+            }
+        });
+
         document.getElementById("logHabitRepBtn").addEventListener("click", () => {
             if (!lessons.length) return;
             const lesson = lessons[currentLessonIdx];
