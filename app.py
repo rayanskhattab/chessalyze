@@ -22,7 +22,7 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secr
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID") or ""
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-stockfish_path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
+stockfish_path = os.environ.get("STOCKFISH_PATH", "./stockfish")
 engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
 engine.configure({"Hash": 16, "Threads": 1})
 
