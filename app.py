@@ -22,9 +22,25 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secr
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID") or ""
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-stockfish_path = os.environ.get("STOCKFISH_PATH", "./stockfish/stockfish")
-engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
-engine.configure({"Hash": 16, "Threads": 1})
+from concurrent.futures import ThreadPoolExecutor
+
+CHESS_API_URL = "https://chess-api.com/v1"
+
+
+def fetch_chess_api_eval(fen, depth=12):
+    try:
+        res = requests.post(
+            CHESS_API_URL,
+            json={"fen": fen, "depth": depth},
+            timeout=10
+        )
+        if res.status_code == 200:
+            return res.json()
+    except Exception as e:
+        print("CHESS-API ERROR:", repr(e))
+    return None
+
+
 
 CHESS_COM_HEADERS = {
     "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
@@ -410,73 +426,83 @@ def analyze_game(pgn):
     game = chess.pgn.read_game(StringIO(pgn))
     board = game.board()
     moves = list(game.mainline_moves())
-    positions = []
 
+    # Collect all FENs (before each move + final position)
+    fens = [board.fen()]
+    step_meta = []
     for move in moves:
-        info = engine.analyse(board, chess.engine.Limit(time=0.015))
-        pv_moves = info.get("pv", [])
-        best_move = pv_moves[0]
-
-        pv_board = board.copy()
-        best_line = []
-        for pv_m in pv_moves[:4]:
-            pv_san = pv_board.san(pv_m)
-            pv_from = chess.square_name(pv_m.from_square)
-            pv_to = chess.square_name(pv_m.to_square)
-            pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
-            pv_num = pv_board.fullmove_number
-            pv_board.push(pv_m)
-            best_line.append({
-                "move_number": pv_num,
-                "color": pv_color,
-                "move": pv_san,
-                "fen": pv_board.fen(),
-                "from": pv_from,
-                "to": pv_to,
-            })
-
-        positions.append({
+        step_meta.append({
             "fen": board.fen(),
             "turn": board.turn,
             "san": board.san(move),
-            "best_san": board.san(best_move),
-            "best_line": best_line,
-            "best_score": info["score"].pov(board.turn).score(mate_score=1000),
-            "white_score": info["score"].white().score(mate_score=1000),
             "from": chess.square_name(move.from_square),
             "to": chess.square_name(move.to_square),
         })
         board.push(move)
+        fens.append(board.fen())
 
-    final_info = engine.analyse(board, chess.engine.Limit(time=0.015))
-    final_white_score = final_info["score"].white().score(mate_score=1000)
+    # Query chess-api.com concurrently (8 workers keeps it fast without rate-limiting)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        eval_results = list(pool.map(fetch_chess_api_eval, fens))
+
+    def parse_white_cp(data):
+        if not data:
+            return 0
+        mate = data.get("mate")
+        if mate is not None:
+            return 1000 if mate > 0 else -1000
+        return int(round(float(data.get("eval", 0.0)) * 100))
 
     analysis = []
-    for i, pos in enumerate(positions):
-        move_number = i // 2 + 1
-        color = "White" if pos["turn"] == chess.WHITE else "Black"
+    for i, pos in enumerate(step_meta):
+        before_data = eval_results[i] or {}
+        after_data = eval_results[i + 1] or {}
 
-        after_white_score = (
-            positions[i + 1]["white_score"]
-            if i + 1 < len(positions)
-            else final_white_score
-        )
-        played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
-        cp_loss = max(pos["best_score"] - played_score, 0)
-        after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
+        before_white_cp = parse_white_cp(before_data)
+        after_white_cp = parse_white_cp(after_data)
+
+        best_score = before_white_cp if pos["turn"] == chess.WHITE else -before_white_cp
+        played_score = after_white_cp if pos["turn"] == chess.WHITE else -after_white_cp
+        cp_loss = max(best_score - played_score, 0)
+
+        # Convert UCI continuationArr from chess-api into SAN + FEN steps for "Show Best Line"
+        pv_uci = before_data.get("continuationArr", [])[:4]
+        pv_board = chess.Board(pos["fen"])
+        best_line = []
+        for uci_str in pv_uci:
+            try:
+                pv_m = chess.Move.from_uci(uci_str)
+                if pv_m not in pv_board.legal_moves:
+                    break
+                pv_san = pv_board.san(pv_m)
+                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
+                pv_num = pv_board.fullmove_number
+                pv_board.push(pv_m)
+                best_line.append({
+                    "move_number": pv_num,
+                    "color": pv_color,
+                    "move": pv_san,
+                    "fen": pv_board.fen(),
+                    "from": uci_str[:2],
+                    "to": uci_str[2:4],
+                })
+            except Exception:
+                break
+
+        best_san = before_data.get("san") or (best_line[0]["move"] if best_line else pos["san"])
 
         analysis.append({
-            "move_number": move_number,
-            "color": color,
+            "move_number": i // 2 + 1,
+            "color": "White" if pos["turn"] == chess.WHITE else "Black",
             "move": pos["san"],
-            "best_move": pos["best_san"],
-            "best_line": pos["best_line"],
-            "best_score": pos["best_score"],
+            "best_move": best_san,
+            "best_line": best_line,
+            "best_score": best_score,
             "played_score": played_score,
             "cp_loss": cp_loss,
             "classification": classify_move(cp_loss),
-            "fen": after_fen,
-            "evaluation": after_white_score / 100,
+            "fen": fens[i + 1],
+            "evaluation": after_white_cp / 100.0,
             "from": pos["from"],
             "to": pos["to"],
         })
