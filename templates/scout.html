@@ -293,12 +293,12 @@
                         <label for="targetEloInput" style="font-size:0.85rem; color:#cbd5e1; font-weight:600;">Target Elo:</label>
                         <input type="number" id="targetEloInput" class="elo-input" step="50" min="300" max="3200">
                         <a href="/scout?refresh=1&stage={{ active_stage }}" class="scout-btn" id="refreshGamesLink">
-                            <img src="{{ url_for('static', filename='icons/refresh.svg') }}" alt="" class="ui-icon">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#64dee9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
                             <span>Check New Games</span>
                         </a>
                         <a href="/puzzles" class="scout-btn primary">
                             <span>Practice Tactics</span>
-                            <img src="{{ url_for('static', filename='icons/arrow-right.svg') }}" alt="" class="ui-icon">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                         </a>
                     </div>
                 </div>
@@ -316,7 +316,7 @@
             <div class="stage-next-banner" id="nextStageBanner">
                 <div>
                     <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline" class="inline-flex-row">
-                        <img src="{{ url_for('static', filename='icons/trophy.svg') }}" alt="" class="ui-icon-lg">
+                        <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
                         <span>Stage {{ active_stage }} Lessons Completed!</span>
                     </div>
                     <div style="font-size:0.88rem; color:#cbd5e1; margin-top:3px;" id="nextStageSubtext">
@@ -324,7 +324,7 @@
                     </div>
                 </div>
                 <button type="button" class="scout-btn success" id="generateNextStageBtn">
-                    <img src="{{ url_for('static', filename='icons/rocket.svg') }}" alt="" class="ui-icon">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>
                     <span>Generate Stage {{ active_stage + 1 }} Lessons</span>
                 </button>
             </div>
@@ -345,7 +345,7 @@
 
                 <div id="lessonContainer">
                     <span class="lesson-status-pill pill-active" id="lessonStatusPill">
-                        <img src="{{ url_for('static', filename='icons/target.svg') }}" alt="" class="ui-icon-sm">
+                        <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
                         <span>Lesson 1 of 4 · Current Step</span>
                     </span>
                     <h2 id="lessonTitle" style="margin:4px 0 6px 0; color:#fff;">Loading ordered curriculum...</h2>
@@ -378,12 +378,12 @@
                         <span style="font-size:0.85rem; color:#4ade80; font-weight:600;" id="eloImpactText"></span>
                         <div style="display:flex; gap:8px;">
                             <button type="button" class="scout-btn" id="toggleCompleteBtn">
-                                <img src="{{ url_for('static', filename='icons/check.svg') }}" alt="" class="ui-icon">
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
                                 <span>Complete Lesson</span>
                             </button>
                             <button type="button" class="scout-btn primary" id="nextLessonBtn">
                                 <span>Next Lesson</span>
-                                <img src="{{ url_for('static', filename='icons/arrow-right.svg') }}" alt="" class="ui-icon">
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                             </button>
                         </div>
                     </div>
@@ -394,19 +394,6 @@
 
     <script id="scout-data" type="application/json">{{ report | tojson }}</script>
     <script id="scout-meta" type="application/json">{"username": "{{ username }}", "liveRating": {{ safe_live_rating }}, "stage": {{ active_stage }}}</script>
-    <script id="scout-icons" type="application/json">
-    {
-        "trophy": "{{ url_for('static', filename='icons/trophy.svg') }}",
-        "rocket": "{{ url_for('static', filename='icons/rocket.svg') }}",
-        "checkCircle": "{{ url_for('static', filename='icons/check-circle.svg') }}",
-        "target": "{{ url_for('static', filename='icons/target.svg') }}",
-        "lock": "{{ url_for('static', filename='icons/lock.svg') }}",
-        "check": "{{ url_for('static', filename='icons/check.svg') }}",
-        "undo": "{{ url_for('static', filename='icons/undo.svg') }}",
-        "hourglass": "{{ url_for('static', filename='icons/hourglass.svg') }}",
-        "alert": "{{ url_for('static', filename='icons/alert-triangle.svg') }}"
-    }
-    </script>
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
@@ -420,11 +407,19 @@
     <script>
         let report = JSON.parse(document.getElementById("scout-data").textContent || "{}");
         const meta = JSON.parse(document.getElementById("scout-meta").textContent || '{"username":"player","liveRating":1000,"stage":1}');
-        const ICONS = JSON.parse(document.getElementById("scout-icons").textContent || "{}");
 
-        function iconHtml(src, cls = "ui-icon") {
-            return `<img src="${src}" alt="" class="${cls}">`;
-        }
+        const SVG = {
+            trophySm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+            trophyLg: `<svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+            rocket: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`,
+            checkCircleSm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>`,
+            targetSm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`,
+            lockSm: `<svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+            check: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+            undo: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
+            hourglass: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`,
+            alert: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`
+        };
 
         let currentStage = report.stage || meta.stage || 1;
         let liveRating = meta.liveRating;
@@ -484,7 +479,7 @@
             const gap = targetRating - liveRating;
             const remainingEl = document.getElementById("eloRemainingLabel");
             if (gap <= 0) {
-                remainingEl.innerHTML = `${iconHtml(ICONS.trophy, "ui-icon-sm")} <span>Target Elo Reached! Raise your goal to keep climbing.</span>`;
+                remainingEl.innerHTML = `${SVG.trophySm} <span>Target Elo Reached! Raise your goal to keep climbing.</span>`;
             } else {
                 remainingEl.textContent = `${gap} Elo points remaining to reach ${targetRating}`;
             }
@@ -497,11 +492,11 @@
             if (lessons.length > 0 && doneCount === lessons.length && liveRating < targetRating) {
                 bannerEl.style.display = "flex";
                 document.getElementById("nextStageHeadline").innerHTML =
-                    `${iconHtml(ICONS.trophy, "ui-icon-lg")} <span>All ${lessons.length} Lessons in Stage ${currentStage} Completed!</span>`;
+                    `${SVG.trophyLg} <span>All ${lessons.length} Lessons in Stage ${currentStage} Completed!</span>`;
                 document.getElementById("nextStageSubtext").textContent =
                     `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Generate Stage ${currentStage + 1} with 4 deeper lessons to close the gap.`;
                 document.getElementById("generateNextStageBtn").innerHTML =
-                    `${iconHtml(ICONS.rocket)} <span>Generate Stage ${currentStage + 1} Lessons</span>`;
+                    `${SVG.rocket} <span>Generate Stage ${currentStage + 1} Lessons</span>`;
             } else {
                 bannerEl.style.display = "none";
             }
@@ -526,11 +521,11 @@
 
                 let badgeHtml = "";
                 if (done) {
-                    badgeHtml = `${iconHtml(ICONS.checkCircle, "ui-icon-sm")} <span>Done</span>`;
+                    badgeHtml = `${SVG.checkCircleSm} <span>Done</span>`;
                 } else if (unlocked) {
                     badgeHtml = `<span>Step ${idx + 1}</span>`;
                 } else {
-                    badgeHtml = `${iconHtml(ICONS.lock, "ui-icon-sm")} <span>Step ${idx + 1}</span>`;
+                    badgeHtml = `${SVG.lockSm} <span>Step ${idx + 1}</span>`;
                 }
 
                 btn.innerHTML = `
@@ -567,13 +562,13 @@
             const pill = document.getElementById("lessonStatusPill");
             if (done) {
                 pill.className = "lesson-status-pill pill-done";
-                pill.innerHTML = `${iconHtml(ICONS.checkCircle, "ui-icon-sm")} <span>Lesson ${idx + 1} of ${lessons.length} · Completed</span>`;
+                pill.innerHTML = `${SVG.checkCircleSm} <span>Lesson ${idx + 1} of ${lessons.length} · Completed</span>`;
             } else if (unlocked) {
                 pill.className = "lesson-status-pill pill-active";
-                pill.innerHTML = `${iconHtml(ICONS.target, "ui-icon-sm")} <span>Lesson ${idx + 1} of ${lessons.length} · Current Step</span>`;
+                pill.innerHTML = `${SVG.targetSm} <span>Lesson ${idx + 1} of ${lessons.length} · Current Step</span>`;
             } else {
                 pill.className = "lesson-status-pill pill-locked";
-                pill.innerHTML = `${iconHtml(ICONS.lock, "ui-icon-sm")} <span>Lesson ${idx + 1} of ${lessons.length} · Complete Lesson ${idx} First (Previewing)</span>`;
+                pill.innerHTML = `${SVG.lockSm} <span>Lesson ${idx + 1} of ${lessons.length} · Complete Lesson ${idx} First (Previewing)</span>`;
             }
 
             document.getElementById("lessonTitle").textContent = `${idx + 1}. ${lesson.phase}: ${lesson.title}`;
@@ -602,8 +597,8 @@
 
             document.getElementById("eloImpactText").textContent = lesson.elo_impact || "+25–40 Elo Impact";
             document.getElementById("toggleCompleteBtn").innerHTML = done
-                ? `${iconHtml(ICONS.undo)} <span>Mark Incomplete</span>`
-                : `${iconHtml(ICONS.check)} <span>Complete Lesson</span>`;
+                ? `${SVG.undo} <span>Mark Incomplete</span>`
+                : `${SVG.check} <span>Complete Lesson</span>`;
             document.getElementById("boardCaption").textContent =
                 `Game #${lesson.game_number} vs ${lesson.opponent} — Move ${lesson.move_number}: ${lesson.move_san}`;
 
@@ -661,7 +656,7 @@
         document.getElementById("generateNextStageBtn").addEventListener("click", async () => {
             const btn = document.getElementById("generateNextStageBtn");
             btn.disabled = true;
-            btn.innerHTML = `${iconHtml(ICONS.hourglass)} <span>Building Stage ${currentStage + 1} Curriculum...</span>`;
+            btn.innerHTML = `${SVG.hourglass} <span>Building Stage ${currentStage + 1} Curriculum...</span>`;
 
             lessons.forEach(l => { if (l.title) completedTitles.add(l.title); });
             saveState(getStageCompletedSet());
@@ -684,10 +679,10 @@
                     lessons = report.lessons;
                     selectLesson(0);
                 } else {
-                    btn.innerHTML = `${iconHtml(ICONS.alert)} <span>Could not generate next stage — try again</span>`;
+                    btn.innerHTML = `${SVG.alert} <span>Could not generate next stage — try again</span>`;
                 }
             } catch (err) {
-                btn.innerHTML = `${iconHtml(ICONS.alert)} <span>Network error — try again</span>`;
+                btn.innerHTML = `${SVG.alert} <span>Network error — try again</span>`;
             } finally {
                 btn.disabled = false;
             }
