@@ -697,10 +697,14 @@ def enrich_scout_steps_with_boards(steps, games, username):
         pgn = g.get("pgn", "")
         game = chess.pgn.read_game(StringIO(pgn))
 
-        fen = chess.STARTING_FEN
+        before_fen = chess.STARTING_FEN
+        after_fen = chess.STARTING_FEN
         from_sq = ""
         to_sq = ""
         orientation = "white"
+        played_uci = ""
+        best_uci = ""
+        best_san = ""
 
         if game:
             headers = game.headers
@@ -715,24 +719,52 @@ def enrich_scout_steps_with_boards(steps, games, username):
             for m in game.mainline_moves():
                 cur_num = board.fullmove_number
                 cur_turn = board.turn
+                pre_fen = board.fen()
                 f_sq = chess.square_name(m.from_square)
                 t_sq = chess.square_name(m.to_square)
+                p_uci = m.uci()
                 board.push(m)
-                fen = board.fen()
+                after_fen = board.fen()
+                before_fen = pre_fen
                 from_sq = f_sq
                 to_sq = t_sq
+                played_uci = p_uci
                 if cur_num == target_move_num and cur_turn == target_color:
                     break
 
+            # Compute best move in before_fen for interactive drill validation
+            pre_board = chess.Board(before_fen)
+            if engine is not None:
+                try:
+                    info = engine.analyse(pre_board, chess.engine.Limit(time=0.02))
+                    pv = info.get("pv", [])
+                    if pv:
+                        best_uci = pv[0].uci()
+                        best_san = pre_board.san(pv[0])
+                except Exception:
+                    pass
+
+            if not best_uci:
+                eval_data = fetch_fast_cloud_eval(before_fen)
+                best_uci = eval_data.get("move") or played_uci
+                try:
+                    bm = chess.Move.from_uci(best_uci)
+                    best_san = pre_board.san(bm) if bm in pre_board.legal_moves else step.get("move_san", "")
+                except Exception:
+                    best_san = step.get("move_san", "")
+
         step_copy = dict(step)
-        step_copy["fen"] = fen
+        step_copy["before_fen"] = before_fen
+        step_copy["fen"] = after_fen
         step_copy["from"] = from_sq
         step_copy["to"] = to_sq
+        step_copy["played_uci"] = played_uci
+        step_copy["best_uci"] = best_uci
+        step_copy["best_san"] = best_san
         step_copy["orientation"] = orientation
         enriched.append(step_copy)
 
     return enriched
-
 
 def extract_latest_rating(games, username):
     for g in games:
