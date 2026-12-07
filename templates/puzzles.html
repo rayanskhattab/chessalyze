@@ -47,6 +47,7 @@
             align-items: center;
             gap: 18px;
             font-size: 0.92rem;
+            flex-wrap: wrap;
         }
         .prog-stat-pill {
             background: #1d2026;
@@ -289,7 +290,7 @@
                     <div class="xp-fill" id="xpFillBar"></div>
                 </div>
                 <div class="xp-labels">
-                    <span id="xpCurrentLabel">0 / 100 Pts to Level 2</span>
+                    <span id="xpCurrentLabel">0 / 50 Pts to Level 2</span>
                     <span id="nextTierLabel">Next Tier: Stone Tier</span>
                 </div>
             </div>
@@ -321,7 +322,7 @@
                     <button type="button" class="filter-chip" data-filter="Endgame">Endgames</button>
                 </div>
 
-                <span class="source-badge badge-recommended" id="puzzleSourceBadge">Recommended</span>
+                <span class="source-badge badge-recommended" id="puzzleSourceBadge">Verified Tactics</span>
                 <h2 id="puzzleTitle" style="margin:4px 0 6px 0; color:#fff;">Loading puzzle...</h2>
                 <p id="puzzleSubtitle" style="margin:0; color:#94a3b8; font-size:0.95rem;"></p>
 
@@ -345,8 +346,14 @@
 
     <script id="puzzles-data" type="application/json">{{ puzzles | tojson }}</script>
     <script id="user-config" type="application/json">{"username": "{{ username or 'guest' }}"}</script>
+
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script>
+        if (typeof Chess === "undefined") {
+            document.write('<script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"><\/script>');
+        }
+    </script>
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
@@ -356,7 +363,6 @@
 
         document.getElementById("countAll").textContent = allPuzzles.length;
 
-        // Chess.com-inspired 8 Tiers (20 levels per tier)
         const TIERS = [
             { name: "Wood Tier", icon: "🪵", color: "#a16207", ptsPerLevel: 50 },
             { name: "Stone Tier", icon: "🪨", color: "#94a3b8", ptsPerLevel: 80 },
@@ -368,37 +374,6 @@
             { name: "Legend Tier", icon: "👑", color: "#22c55e", ptsPerLevel: 550 }
         ];
 
-        async function fetchMorePuzzles(theme = "all") {
-    setStatus("⏳ Loading fresh verified puzzles...", "");
-    try {
-        const res = await fetch(`/api/puzzles/more?theme=${encodeURIComponent(theme)}`);
-        const data = await res.json();
-        const fresh = (data.puzzles || []).filter(np => !allPuzzles.some(op => op.id === np.id));
-        if (fresh.length > 0) {
-            allPuzzles.push(...fresh);
-            document.getElementById("countAll").textContent = allPuzzles.length;
-            return fresh;
-        }
-    } catch (e) {}
-    return [];
-}
-
-nextBtnEl.addEventListener("click", async () => {
-    if (currentIdx + 1 < filteredPuzzles.length) {
-        loadPuzzle(currentIdx + 1);
-        return;
-    }
-    const activeChip = document.querySelector(".filter-chip.active");
-    const theme = activeChip ? activeChip.dataset.filter : "all";
-    const fresh = await fetchMorePuzzles(theme);
-    if (fresh.length > 0) {
-        filteredPuzzles.push(...fresh);
-        loadPuzzle(currentIdx + 1);
-    } else if (filteredPuzzles.length > 0) {
-        loadPuzzle(0);
-    }
-});
-        
         function loadProgress() {
             try {
                 const raw = localStorage.getItem(storageKey);
@@ -426,13 +401,7 @@ nextBtnEl.addEventListener("click", async () => {
                     const level = Math.min(20, Math.floor(remaining / tier.ptsPerLevel) + 1);
                     const levelProgress = remaining % tier.ptsPerLevel;
                     const nextTierName = t < TIERS.length - 1 ? TIERS[t + 1].name : "Max Tier Reached";
-                    return {
-                        tier,
-                        level,
-                        levelProgress,
-                        ptsNeeded: tier.ptsPerLevel,
-                        nextTierName
-                    };
+                    return { tier, level, levelProgress, ptsNeeded: tier.ptsPerLevel, nextTierName };
                 }
                 remaining -= tierTotalPts;
             }
@@ -459,7 +428,7 @@ nextBtnEl.addEventListener("click", async () => {
         let currentIdx = 0;
         let stepIdx = 0;
         let usedHintOrSolution = false;
-        let game = new Chess();
+        let game = null;
         let board = null;
 
         const statusEl = document.getElementById("puzzleStatus");
@@ -533,7 +502,7 @@ nextBtnEl.addEventListener("click", async () => {
         }
 
         function onDragStart(source, piece) {
-            if (game.game_over()) return false;
+            if (!game || game.game_over()) return false;
             const p = filteredPuzzles[currentIdx];
             if (!p || stepIdx >= p.solution_uci.length) return false;
             if ((game.turn() === "w" && piece.search(/^b/) !== -1) ||
@@ -544,20 +513,18 @@ nextBtnEl.addEventListener("click", async () => {
 
         function onDrop(source, target) {
             const p = filteredPuzzles[currentIdx];
-            if (!p) return "snapback";
+            if (!p || !game) return "snapback";
 
             const moveObj = game.move({ from: source, to: target, promotion: "q" });
             if (moveObj === null) return "snapback";
 
             const playedUci = source + target;
             const expectedUci = (p.solution_uci[stepIdx] || "").slice(0, 4);
-
-            // Also accept any immediate checkmate move if the puzzle asks for mate
             const isCorrect = (playedUci === expectedUci) || game.in_checkmate();
 
             if (isCorrect) {
                 stepIdx++;
-                board.position(game.fen());
+                if (board) board.position(game.fen());
 
                 if (stepIdx >= p.solution_uci.length || game.in_checkmate()) {
                     handlePuzzleCompleted(p, source, target);
@@ -572,7 +539,7 @@ nextBtnEl.addEventListener("click", async () => {
                                 promotion: replyUci[4] || "q"
                             });
                             stepIdx++;
-                            board.position(game.fen());
+                            if (board) board.position(game.fen());
                             if (stepIdx >= p.solution_uci.length) {
                                 handlePuzzleCompleted(p, replyUci.slice(0, 2), replyUci.slice(2, 4));
                             } else {
@@ -591,19 +558,12 @@ nextBtnEl.addEventListener("click", async () => {
             }
         }
 
-        function loadPuzzle(idx) {
+        function loadPuzzle(idx, attempts = 0) {
             if (!filteredPuzzles.length) return;
             currentIdx = idx;
             stepIdx = 0;
             usedHintOrSolution = false;
             const p = filteredPuzzles[currentIdx];
-
-            game = new Chess(p.fen);
-            clearHighlights();
-            solvedBannerEl.style.display = "none";
-            nextBtnEl.classList.remove("pulse-next");
-            hintBoxEl.style.display = "none";
-            hintBoxEl.textContent = p.hint || "";
 
             const isRec = (p.source || "").toLowerCase().includes("scout") || (p.source || "").toLowerCase().includes("your games");
             const badge = document.getElementById("puzzleSourceBadge");
@@ -612,26 +572,53 @@ nextBtnEl.addEventListener("click", async () => {
 
             document.getElementById("puzzleTitle").textContent = p.title;
             document.getElementById("puzzleSubtitle").textContent = p.subtitle;
-            setStatus("Your turn — drag and drop the best tactical move.");
+            clearHighlights();
+            solvedBannerEl.style.display = "none";
+            nextBtnEl.classList.remove("pulse-next");
+            hintBoxEl.style.display = "none";
+            hintBoxEl.textContent = p.hint || "";
+            renderQueue();
 
-            if (!board) {
-                board = Chessboard("puzzleBoard", {
-                    draggable: true,
-                    position: p.fen,
-                    orientation: p.orientation || "white",
-                    onDragStart: onDragStart,
-                    onDrop: onDrop,
-                    onSnapEnd: () => board.position(game.fen()),
-                    pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
-                });
-                window.addEventListener("resize", () => board && board.resize());
-            } else {
-                board.orientation(p.orientation || "white");
-                board.position(p.fen, false);
-                board.resize();
+            if (typeof Chess === "undefined") {
+                setStatus("⚠️ Chess engine script failed to load. Check your connection and refresh.", "wrong");
+                return;
             }
 
-            renderQueue();
+            try {
+                game = new Chess(p.fen);
+            } catch (err) {
+                console.error("Invalid puzzle FEN:", p.fen, err);
+                if (attempts < filteredPuzzles.length - 1) {
+                    loadPuzzle((idx + 1) % filteredPuzzles.length, attempts + 1);
+                } else {
+                    setStatus("⚠️ Could not parse puzzle position.", "wrong");
+                }
+                return;
+            }
+
+            setStatus("Your turn — drag and drop the best tactical move.");
+
+            try {
+                if (!board) {
+                    board = Chessboard("puzzleBoard", {
+                        draggable: true,
+                        position: p.fen,
+                        orientation: p.orientation || "white",
+                        onDragStart: onDragStart,
+                        onDrop: onDrop,
+                        onSnapEnd: () => board && game && board.position(game.fen()),
+                        pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
+                    });
+                    window.addEventListener("resize", () => board && board.resize());
+                } else {
+                    board.orientation(p.orientation || "white");
+                    board.position(p.fen, false);
+                    board.resize();
+                }
+            } catch (err) {
+                console.error("Chessboard render error:", err);
+                setStatus("⚠️ Board renderer error: " + err.message, "wrong");
+            }
         }
 
         document.getElementById("hintBtn").addEventListener("click", () => {
@@ -645,7 +632,7 @@ nextBtnEl.addEventListener("click", async () => {
 
         document.getElementById("solutionBtn").addEventListener("click", () => {
             const p = filteredPuzzles[currentIdx];
-            if (!p) return;
+            if (!p || typeof Chess === "undefined") return;
             usedHintOrSolution = true;
             progress.streak = 0;
             saveProgress();
@@ -659,15 +646,36 @@ nextBtnEl.addEventListener("click", async () => {
                 game.move({ from: lastFrom, to: lastTo, promotion: uci[4] || "q" });
             });
             stepIdx = p.solution_uci.length;
-            board.position(game.fen());
+            if (board) board.position(game.fen());
             highlightSolvedMove(lastFrom, lastTo);
             setStatus(`Solution: ${p.solution_uci.join(" → ")}. Click 'Next Puzzle ▶' to continue.`, "solved");
             nextBtnEl.classList.add("pulse-next");
         });
 
-        nextBtnEl.addEventListener("click", () => {
-            if (!filteredPuzzles.length) return;
-            loadPuzzle((currentIdx + 1) % filteredPuzzles.length);
+        nextBtnEl.addEventListener("click", async () => {
+            if (currentIdx + 1 < filteredPuzzles.length) {
+                loadPuzzle(currentIdx + 1);
+                return;
+            }
+            const activeChip = document.querySelector(".filter-chip.active");
+            const theme = activeChip ? activeChip.dataset.filter : "all";
+            setStatus("⏳ Fetching fresh puzzles...", "");
+            try {
+                const res = await fetch(`/api/puzzles/more?theme=${encodeURIComponent(theme)}`);
+                const data = await res.json();
+                const fresh = (data.puzzles || []).filter(np => !filteredPuzzles.some(op => op.id === np.id));
+                if (fresh.length > 0) {
+                    allPuzzles.push(...fresh);
+                    filteredPuzzles.push(...fresh);
+                    document.getElementById("countAll").textContent = allPuzzles.length;
+                    loadPuzzle(currentIdx + 1);
+                    return;
+                }
+            } catch (e) {}
+
+            if (filteredPuzzles.length > 0) {
+                loadPuzzle(0);
+            }
         });
 
         document.querySelectorAll(".filter-chip").forEach(chip => {
@@ -688,7 +696,12 @@ nextBtnEl.addEventListener("click", async () => {
         });
 
         updateProgressionUI();
-        if (filteredPuzzles.length > 0) loadPuzzle(0);
+        if (filteredPuzzles.length > 0) {
+            loadPuzzle(0);
+        } else {
+            document.getElementById("puzzleTitle").textContent = "No puzzles available";
+            document.getElementById("puzzleSubtitle").textContent = "Click 'Next Puzzle ▶' to load puzzles.";
+        }
     </script>
 </body>
 </html>
