@@ -1308,15 +1308,65 @@ def puzzles():
     )
 
 
+def fetch_lichess_puzzles(count=6):
+    fetched = []
+    for i in range(count):
+        try:
+            endpoint = "https://lichess.org/api/puzzle/daily" if i == 0 else "https://lichess.org/api/puzzle/next"
+            res = requests.get(endpoint, headers={"Accept": "application/json"}, timeout=3)
+            if res.status_code != 200:
+                continue
+            data = res.json()
+            puz = data.get("puzzle", {})
+            game_data = data.get("game", {})
+            pgn_str = game_data.get("pgn", "")
+            initial_ply = puz.get("initialPly", 0)
+            sol_uci = puz.get("solution", [])
+
+            if not pgn_str or not sol_uci:
+                continue
+
+            g = chess.pgn.read_game(StringIO(pgn_str))
+            if not g:
+                continue
+
+            board = g.board()
+            for ply, mv in enumerate(g.mainline_moves()):
+                board.push(mv)
+                if ply >= initial_ply:
+                    break
+
+            themes = puz.get("themes", ["Tactics"])
+            primary_theme = themes[0].replace("_", " ").title() if themes else "Tactics"
+            side_to_move = "White" if board.turn == chess.WHITE else "Black"
+
+            fetched.append({
+                "id": f"lichess_{puz.get('id', int(time.time() * 1000))}_{i}",
+                "title": f"{primary_theme} Tactic",
+                "subtitle": f"{side_to_move} to move · Lichess Rated {puz.get('rating', 1500)}",
+                "theme": primary_theme,
+                "source": "Lichess Tactics",
+                "rating": puz.get("rating", 1500),
+                "orientation": "white" if board.turn == chess.WHITE else "black",
+                "fen": board.fen(),
+                "solution_uci": sol_uci,
+                "hint": f"Look for a {primary_theme.lower()} motif for {side_to_move}."
+            })
+        except Exception:
+            continue
+    return fetched
+
+
 @app.route("/api/puzzles/more")
 def more_puzzles():
-    batch = []
-    for i in range(6):
-        base = dict(random.choice(CURATED_PUZZLES))
-        base["id"] = f"{base['id']}_{int(time.time() * 1000)}_{i}"
-        batch.append(base)
+    batch = fetch_lichess_puzzles(6)
+    if len(batch) < 6:
+        needed = 6 - len(batch)
+        for i in range(needed):
+            base = dict(random.choice(CURATED_PUZZLES))
+            base["id"] = f"{base['id']}_{int(time.time() * 1000)}_{i}"
+            batch.append(base)
     return jsonify({"puzzles": batch})
-
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
