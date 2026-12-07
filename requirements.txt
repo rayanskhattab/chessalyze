@@ -5,3 +5,4 @@ chess
 google-genai
 google-auth
 pydantic
+stockfish
