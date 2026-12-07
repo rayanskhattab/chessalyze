@@ -5,128 +5,114 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <title>Analysis - Chessalyze</title>
+    <title>Recent Games - Chessalyze</title>
+    <style>
+        .ui-icon {
+            width: 15px;
+            height: 15px;
+            vertical-align: middle;
+            flex-shrink: 0;
+        }
+        .games-container {
+            max-width: 980px;
+            margin: 24px auto;
+            padding: 0 20px;
+        }
+        .game-row-card {
+            background: #151820;
+            border: 1px solid #2a2f3b;
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .game-row-card:hover {
+            border-color: #64dee9;
+        }
+        .result-badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .res-win { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid #22c55e; }
+        .res-loss { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid #ef4444; }
+        .res-draw { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid #64748b; }
+        .analyze-btn {
+            background: #64dee9;
+            color: #0d0d0d;
+            border: none;
+            border-radius: 8px;
+            padding: 9px 15px;
+            font-weight: 700;
+            font-size: 0.86rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+    </style>
 </head>
 <body>
-
-    <!-- Left Sidebar Navigation -->
     <nav>
-    <a href="/">Home</a>
-    <a href="/games" class="active" >Games</a>
-    <a href="/scout">25-Game Scout</a>
-    <a href="/puzzles" >Puzzles</a>
-</nav>
+        <a href="/">Home</a>
+        <a href="/games" class="active">Games</a>
+        <a href="/scout">25-Game Scout</a>
+        <a href="/puzzles">Puzzles</a>
+    </nav>
 
-    <!-- Main Page Wrapper -->
     <div class="page-wrapper">
         <header class="top-header">
             <div class="brand">
                 <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
-                <h1>Chessalyze</h1>
-            </div>
-
-            <div class="auth-controls">
-                {% if session.get('user') %}
-                    <div class="user-pill">
-                        <img src="{{ session['user']['picture'] }}" alt="Profile" class="user-avatar">
-                        <span class="user-name">{{ session['user']['name'] }}</span>
-                    </div>
-                    <a href="/logout" class="logout-btn">Log out</a>
-                {% else %}
-                    <div id="g_id_onload"
-                         data-client_id="{{ google_client_id }}"
-                         data-context="signin"
-                         data-ux_mode="popup"
-                         data-callback="handleCredentialResponse"
-                         data-auto_prompt="false">
-                    </div>
-
-                    <div class="g_id_signin"
-                         data-type="standard"
-                         data-shape="rectangular"
-                         data-theme="filled_black"
-                         data-text="continue_with"
-                         data-size="medium"
-                         data-logo_alignment="left">
-                    </div>
-                {% endif %}
+                <h1>Recent Games{% if username %} · {{ username }}{% endif %}</h1>
             </div>
         </header>
 
-        {% if not username %}
-        <!-- Prompt to Enter Username if Not Yet Entered -->
-        <main class="prompt-center">
-            <form method="POST" action="/games" class="search-form prompt-card">
-                <h2>Select a Player to Analyze</h2>
-                <label for="username">Chess.com Username</label>
-                <input type="text" id="username" name="username" placeholder="e.g. MagnusCarlsen" required autofocus>
-                <button type="submit">Load Games</button>
-            </form>
-        </main>
-        <form action="/scout" method="POST" onsubmit="const btn = this.querySelector('button'); btn.disabled = true; btn.textContent = '⏳ Building 25-Game Walkthrough...';">
-    <button type="submit" class="scout-btn">
-        ✨ AI Coach: Scout My Last 25 Games
-    </button>
-</form>
-
-        {% else %}
-        <!-- Full-Screen Scrollable Games Grid -->
-        <main class="fullscreen-games-wrapper">
-            <div class="section-header">
-                <div class="header-title-group">
-                    <h2>{{ username }}'s Recent Games</h2>
-                    <span class="games-count">{{ games|length }} Games (Newest First)</span>
-                </div>
-
-                <form method="POST" action="/switch-player" class="inline-switch-form">
-                    <button type="submit" class="switch-player-btn">Change Username</button>
+        <div class="games-container">
+            {% if not username %}
+            <div class="game-row-card" style="justify-content:center; padding:28px;">
+                <form method="POST" action="/games" style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <input type="text" name="username" placeholder="Enter Chess.com username..." required
+                           style="background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:10px 14px; width:260px;">
+                    <button type="submit" class="analyze-btn">Load Games</button>
                 </form>
             </div>
-
-            <div class="feature-grid fullscreen-grid">
-                {% for game in games %}
-                <div class="feature-card">
-                    <div class="card-top">
-                        <span class="card-tag">{{ game.time_class }}</span>
-                        <span class="game-result {{ 'result-win' if game.result == 'win' else 'result-loss' }}">
-                            {{ game.result }}
-                        </span>
-                    </div>
-
+            {% else %}
+                {% for g in games %}
+                <div class="game-row-card">
                     <div>
-                        <h3>vs. {{ game.opponent }}</h3>
-                        <p class="opponent-rating">Rating: {{ game.opponent_rating }}</p>
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            {% if g.result == 'win' %}
+                                <span class="result-badge res-win">Win</span>
+                            {% elif g.result in ['checkmated', 'timeout', 'resigned', 'lose', 'abandoned'] %}
+                                <span class="result-badge res-loss">{{ g.result }}</span>
+                            {% else %}
+                                <span class="result-badge res-draw">{{ g.result }}</span>
+                            {% endif %}
+                            <strong style="color:#fff; font-size:1.02rem;">vs {{ g.opponent }}</strong>
+                            <span style="color:#94a3b8; font-size:0.86rem;">({{ g.opponent_rating }}) · {{ g.time_class | capitalize }}</span>
+                        </div>
                     </div>
 
-                   <form action="/analyze" method="POST">
-    <input type="hidden" name="uuid" value="{{ game.uuid or loop.index }}">
-    <input type="hidden" name="pgn" value="{{ game.pgn }}">
-    <button type="submit">Analyze</button>
-</form>
+                    <form method="POST" action="/analyze" style="margin:0;">
+                        <input type="hidden" name="pgn" value="{{ g.pgn }}">
+                        <button type="submit" class="analyze-btn">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            <span>Analyze Game</span>
+                        </button>
+                    </form>
                 </div>
+                {% else %}
+                <p style="color:#94a3b8; text-align:center;">No recent games found for {{ username }}.</p>
                 {% endfor %}
-            </div>
-        </main>
-        {% endif %}
+            {% endif %}
+        </div>
     </div>
-
-    <script>
-        function handleCredentialResponse(response) {
-            fetch("/auth/google", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ credential: response.credential })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.status === "ok") {
-                    window.location.reload();
-                } else {
-                    alert("Google login failed. Please try again.");
-                }
-            });
-        }
-    </script>
 </body>
 </html>
