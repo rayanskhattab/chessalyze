@@ -1368,84 +1368,42 @@ def fetch_verified_puzzle_batch(count=8, theme=None):
     return results
 
 
-@app.route("/analyze", methods=["POST", "GET"])
-def analyze():
-    if request.method == "POST":
-        uuid = request.form.get("uuid", "").strip()
-        pgn = request.form.get("pgn", "")
-        if not uuid or not pgn:
-            return redirect("/games")
+@app.route("/analysis", methods=["GET", "POST"])
+@app.route("/analysis/<int:game_index>", methods=["GET", "POST"])
+def analysis(game_index=None):
+    games = session.get("games", [])
+    username = session.get("username", "")
 
-        username = session.get("chess_username", "")
-        game_meta = extract_pgn_context(pgn, username)
-        player_color = game_meta["player_color"]
+    # 1. Determine which game was selected (from URL index or POST form)
+    if game_index is None:
+        raw_idx = request.form.get("game_index") or request.args.get("game_index")
+        if raw_idx is not None and str(raw_idx).isdigit():
+            game_index = int(raw_idx)
 
-        safe_uuid = "".join(c for c in uuid if c.isalnum() or c in ("-", "_"))
-        filename = os.path.join(CACHE_DIR, safe_uuid + ".json")
-        coach_filename = os.path.join(CACHE_DIR, safe_uuid + "_" + player_color.lower() + "_coach.json")
+    selected_game = games[game_index] if (game_index is not None and 0 <= game_index < len(games)) else {}
+    pgn_text = request.form.get("pgn") or selected_game.get("pgn", "")
+    opponent = request.form.get("opponent") or selected_game.get("opponent", "Opponent")
+    opponent_rating = request.form.get("opponent_rating") or selected_game.get("opponent_rating", 1000)
+    result = request.form.get("result") or selected_game.get("result", "")
 
-        if os.path.exists(filename):
-            with open(filename) as f:
-                analysis = json.load(f)
-            all_zero = all(m.get("best_score", 0) == 0 and m.get("played_score", 0) == 0 for m in analysis)
-            if not analysis or "best_line" not in analysis[0] or all_zero:
-                analysis = analyze_game(pgn)
-                with open(filename, "w") as f:
-                    json.dump(analysis, f)
-        else:
-            analysis = analyze_game(pgn)
-            with open(filename, "w") as f:
-                json.dump(analysis, f)
+    if not pgn_text:
+        return redirect(url_for("games"))
 
-        stats = {
-            "Best": 0,
-            "Excellent": 0,
-            "Good": 0,
-            "Inaccuracy": 0,
-            "Mistake": 0,
-            "Blunder": 0,
-        }
+    # 2. Run your existing PGN / engine / AI analysis function on pgn_text
+    analysis_moves, accuracy, coach = analyze_pgn(pgn_text, username=username)
 
-        player_moves = [move for move in analysis if move["color"] == player_color]
-        accuracy = compute_player_accuracy(player_moves)
-
-        for move in player_moves:
-            stats[move["classification"]] += 1
-
-        if os.path.exists(coach_filename) and analysis and "explanation" in analysis[0]:
-            with open(coach_filename) as f:
-                coach = json.load(f)
-        else:
-            coach = generate_coach_report(analysis, stats, accuracy, game_meta)
-            explanations = coach.get("move_explanations", [])
-
-            for i, move in enumerate(analysis):
-                if i < len(explanations) and explanations[i]:
-                    move["explanation"] = explanations[i]
-                else:
-                    move["explanation"] = (
-                        move["classification"] + " move (" + move["move"]
-                        + "). Engine preferred " + move["best_move"] + "."
-                    )
-
-            if coach.get("ai_available"):
-                with open(filename, "w") as f:
-                    json.dump(analysis, f)
-                with open(coach_filename, "w") as f:
-                    json.dump(coach, f)
-
-        return render_template(
-            "analysis.html",
-            analysis=analysis,
-            stats=stats,
-            accuracy=accuracy,
-            coach=coach,
-            player_color=player_color.lower(),
-            game_meta=game_meta
-        )
-
-    return redirect("/games")
-
+    return render_template(
+        "analysis.html",
+        username=username,
+        analysis=analysis_moves,
+        accuracy=accuracy,
+        coach=coach,
+        opponent=opponent,
+        opponent_rating=opponent_rating,
+        result=result,
+        game_index=game_index,
+        game_url=selected_game.get("url", "")
+    )
 
 @app.route("/scout", methods=["GET", "POST"])
 def scout_games():
