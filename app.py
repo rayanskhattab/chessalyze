@@ -596,8 +596,8 @@ def generate_coach_report(analysis, stats, accuracy, game_meta):
     )
 
     fallback_models = [
-        "gemini-2.5-flash-lite",
         "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
     ]
 
