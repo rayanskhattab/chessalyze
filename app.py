@@ -952,6 +952,43 @@ def classify_tactic_theme(board, best_move):
 
 
 def build_recommended_puzzles(username, games, scout_report=None):
+    # Inside build_recommended_puzzles loop over games[:12]:
+        safe_game_uuid = "".join(c for c in g.get("uuid", "") if c.isalnum() or c in ("-", "_"))
+        cached_game_path = os.path.join(CACHE_DIR, safe_game_uuid + ".json")
+
+        # Fast path: reuse already-analyzed game cache if available (works on both Vercel & Render)
+        if safe_game_uuid and os.path.exists(cached_game_path):
+            with open(cached_game_path) as cf:
+                cached_moves = json.load(cf)
+            for idx_m, cm in enumerate(cached_moves):
+                if cm.get("color") == ("White" if is_white else "Black") and cm.get("cp_loss", 0) >= 160 and cm.get("best_score", 0) >= 180:
+                    prev_fen = chess.STARTING_FEN if idx_m == 0 else cached_moves[idx_m - 1]["fen"]
+                    b_tmp = chess.Board(prev_fen)
+                    try:
+                        b_move = b_tmp.parse_san(cm["best_move"])
+                        theme = classify_tactic_theme(b_tmp, b_move)
+                        sol_uci = [b_move.uci()]
+                        matches_scout = any(wt in theme.lower() or theme.lower() in wt for wt in weak_themes)
+                        mined.append({
+                            "id": f"game_{safe_game_uuid}_{idx_m}",
+                            "source": "Recommended From Scout" if matches_scout else "From Your Games",
+                            "theme": theme,
+                            "matches_scout": matches_scout,
+                            "rating": 1400,
+                            "title": f"Missed Tactic vs {opponent}",
+                            "subtitle": f"Move {cm['move_number']} · {cm['color']} to move (You played {cm['move']})",
+                            "fen": prev_fen,
+                            "orientation": orientation,
+                            "solution_uci": sol_uci,
+                            "hint": f"Look for a {theme.lower()} starting with {cm['best_move'][0] if cm['best_move'][0].isupper() else 'a pawn move'}."
+                        })
+                        break
+                    except Exception:
+                        pass
+            continue
+
+        if engine is None:
+            continue
     safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
     latest_uuid = games[0].get("uuid", "latest") if games else "none"
     safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
