@@ -609,84 +609,190 @@ def generate_scouting_report(username, games):
 
 
 @app.route("/analyze", methods=["POST", "GET"])
-def analyze():
-    if request.method == "POST":
-        uuid = request.form.get("uuid", "").strip()
-        pgn = request.form.get("pgn", "")
-        if not uuid or not pgn:
-            return redirect("/games")
+def fetch_chess_api_eval(fen, depth=10):
+    for attempt in range(2):
+        try:
+            res = chess_api_session.post(
+                CHESS_API_URL,
+                json={"fen": fen, "depth": depth},
+                timeout=6
+            )
+            if res.status_code == 200:
+                data = res.json()
+                if "eval" in data or data.get("mate") is not None:
+                    return data
+            elif res.status_code == 429:
+                time.sleep(0.4 * (attempt + 1))
+        except Exception as e:
+            print("CHESS-API ERROR:", repr(e))
+            time.sleep(0.2)
+    return None
 
-        username = session.get("chess_username", "")
-        game_meta = extract_pgn_context(pgn, username)
-        player_color = game_meta["player_color"]
 
-        safe_uuid = "".join(c for c in uuid if c.isalnum() or c in ("-", "_"))
-        filename = os.path.join(CACHE_DIR, safe_uuid + ".json")
-        coach_filename = os.path.join(CACHE_DIR, safe_uuid + "_" + player_color.lower() + "_coach.json")
+def analyze_game(pgn):
+    game = chess.pgn.read_game(StringIO(pgn))
+    board = game.board()
+    moves = list(game.mainline_moves())
 
-        if os.path.exists(filename):
-            with open(filename) as f:
-                analysis = json.load(f)
-            # Re-run Stockfish if cached file had all 0 evaluations or lacked best_line
-            all_zero = all(m.get("best_score", 0) == 0 and m.get("played_score", 0) == 0 for m in analysis)
-            if not analysis or "best_line" not in analysis[0] or all_zero:
-                analysis = analyze_game(pgn)
-                with open(filename, "w") as f:
-                    json.dump(analysis, f)
+    # Path A: Local Stockfish binary available (Render / Local machine)
+    if engine is not None:
+        positions = []
+        for move in moves:
+            info = engine.analyse(board, chess.engine.Limit(time=0.015))
+            pv_moves = info.get("pv", [])
+            best_move = pv_moves[0]
+
+            pv_board = board.copy()
+            best_line = []
+            for pv_m in pv_moves[:4]:
+                pv_san = pv_board.san(pv_m)
+                pv_from = chess.square_name(pv_m.from_square)
+                pv_to = chess.square_name(pv_m.to_square)
+                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
+                pv_num = pv_board.fullmove_number
+                pv_board.push(pv_m)
+                best_line.append({
+                    "move_number": pv_num,
+                    "color": pv_color,
+                    "move": pv_san,
+                    "fen": pv_board.fen(),
+                    "from": pv_from,
+                    "to": pv_to,
+                })
+
+            positions.append({
+                "fen": board.fen(),
+                "turn": board.turn,
+                "san": board.san(move),
+                "best_san": board.san(best_move),
+                "best_line": best_line,
+                "best_score": info["score"].pov(board.turn).score(mate_score=1000),
+                "white_score": info["score"].white().score(mate_score=1000),
+                "from": chess.square_name(move.from_square),
+                "to": chess.square_name(move.to_square),
+            })
+            board.push(move)
+
+        final_info = engine.analyse(board, chess.engine.Limit(time=0.015))
+        final_white_score = final_info["score"].white().score(mate_score=1000)
+
+        analysis = []
+        for i, pos in enumerate(positions):
+            move_number = i // 2 + 1
+            color = "White" if pos["turn"] == chess.WHITE else "Black"
+            after_white_score = (
+                positions[i + 1]["white_score"]
+                if i + 1 < len(positions)
+                else final_white_score
+            )
+            played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
+            cp_loss = max(pos["best_score"] - played_score, 0)
+            after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
+
+            analysis.append({
+                "move_number": move_number,
+                "color": color,
+                "move": pos["san"],
+                "best_move": pos["best_san"],
+                "best_line": pos["best_line"],
+                "best_score": pos["best_score"],
+                "played_score": played_score,
+                "cp_loss": cp_loss,
+                "classification": classify_move(cp_loss),
+                "fen": after_fen,
+                "evaluation": after_white_score / 100,
+                "from": pos["from"],
+                "to": pos["to"],
+            })
+        return analysis
+
+    # Path B: Serverless Vercel environment (uses throttled chess-api.com)
+    fens = [board.fen()]
+    step_meta = []
+    for move in moves:
+        step_meta.append({
+            "fen": board.fen(),
+            "turn": board.turn,
+            "san": board.san(move),
+            "from": chess.square_name(move.from_square),
+            "to": chess.square_name(move.to_square),
+        })
+        board.push(move)
+        fens.append(board.fen())
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        eval_results = list(pool.map(fetch_chess_api_eval, fens))
+
+    def parse_white_cp(data):
+        if not data:
+            return None
+        mate = data.get("mate")
+        if mate is not None:
+            return 1000 if mate > 0 else -1000
+        return int(round(float(data.get("eval", 0.0)) * 100))
+
+    analysis = []
+    last_known_cp = 20
+    for i, pos in enumerate(step_meta):
+        before_data = eval_results[i] or {}
+        after_data = eval_results[i + 1] or {}
+
+        before_white_cp = parse_white_cp(before_data)
+        if before_white_cp is None:
+            before_white_cp = last_known_cp
         else:
-            analysis = analyze_game(pgn)
-            with open(filename, "w") as f:
-                json.dump(analysis, f)
+            last_known_cp = before_white_cp
 
-        stats = {
-            "Best": 0,
-            "Excellent": 0,
-            "Good": 0,
-            "Inaccuracy": 0,
-            "Mistake": 0,
-            "Blunder": 0,
-        }
+        after_white_cp = parse_white_cp(after_data)
+        if after_white_cp is None:
+            after_white_cp = before_white_cp
 
-        player_moves = [move for move in analysis if move["color"] == player_color]
-        accuracy = compute_player_accuracy(player_moves)
+        best_score = before_white_cp if pos["turn"] == chess.WHITE else -before_white_cp
+        played_score = after_white_cp if pos["turn"] == chess.WHITE else -after_white_cp
+        cp_loss = max(best_score - played_score, 0)
 
-        for move in player_moves:
-            stats[move["classification"]] += 1
+        pv_uci = before_data.get("continuationArr", [])[:4]
+        pv_board = chess.Board(pos["fen"])
+        best_line = []
+        for uci_str in pv_uci:
+            try:
+                pv_m = chess.Move.from_uci(uci_str)
+                if pv_m not in pv_board.legal_moves:
+                    break
+                pv_san = pv_board.san(pv_m)
+                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
+                pv_num = pv_board.fullmove_number
+                pv_board.push(pv_m)
+                best_line.append({
+                    "move_number": pv_num,
+                    "color": pv_color,
+                    "move": pv_san,
+                    "fen": pv_board.fen(),
+                    "from": uci_str[:2],
+                    "to": uci_str[2:4],
+                })
+            except Exception:
+                break
 
-        if os.path.exists(coach_filename) and analysis and "explanation" in analysis[0]:
-            with open(coach_filename) as f:
-                coach = json.load(f)
-        else:
-            coach = generate_coach_report(analysis, stats, accuracy, game_meta)
-            explanations = coach.get("move_explanations", [])
+        best_san = before_data.get("san") or (best_line[0]["move"] if best_line else pos["san"])
 
-            for i, move in enumerate(analysis):
-                if i < len(explanations) and explanations[i]:
-                    move["explanation"] = explanations[i]
-                else:
-                    move["explanation"] = (
-                        move["classification"] + " move (" + move["move"]
-                        + "). Engine preferred " + move["best_move"] + "."
-                    )
+        analysis.append({
+            "move_number": i // 2 + 1,
+            "color": "White" if pos["turn"] == chess.WHITE else "Black",
+            "move": pos["san"],
+            "best_move": best_san,
+            "best_line": best_line,
+            "best_score": best_score,
+            "played_score": played_score,
+            "cp_loss": cp_loss,
+            "classification": classify_move(cp_loss),
+            "fen": fens[i + 1],
+            "evaluation": after_white_cp / 100.0,
+            "from": pos["from"],
+            "to": pos["to"],
+        })
 
-            if coach.get("ai_available"):
-                with open(filename, "w") as f:
-                    json.dump(analysis, f)
-                with open(coach_filename, "w") as f:
-                    json.dump(coach, f)
-
-        return render_template(
-            "analysis.html",
-            analysis=analysis,
-            stats=stats,
-            accuracy=accuracy,
-            coach=coach,
-            player_color=player_color.lower(),
-            game_meta=game_meta
-        )
-
-    return redirect("/games")
-
+    return analysis
 
 @app.route("/scout", methods=["GET", "POST"])
 def scout_games():
