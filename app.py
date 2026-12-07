@@ -1420,53 +1420,65 @@ def analysis(game_index=None):
         game_url=selected_game.get("url", "")
     )
 
+@app.route("/scout")
+def scout():
+    username = session.get("chess_username")
+    if not username:
+        return redirect("/")
+
+    games = get_recent_games(username)
+    if not games:
+        return redirect("/")
+
+    stage = request.args.get("stage", default=1, type=int)
+    target_elo = request.args.get("target_elo", type=int)
+    live_rating = extract_latest_rating(games, username)
+
+    report = generate_scouting_report(
+        username=username,
+        games=games,
+        stage=stage,
+        target_elo=target_elo
+    )
+
+    return render_template(
+        "scout.html",
+        username=username,
+        report=report,
+        stage=stage,
+        live_rating=live_rating
+    )
+
+
 @app.route("/api/scout/next-stage", methods=["POST"])
-def api_scout_next_stage():
+def scout_next_stage():
     username = session.get("chess_username")
     if not username:
         return jsonify({"error": "Not logged in"}), 401
 
-    payload = request.get_json(silent=True) or {}
-    next_stage = max(2, int(payload.get("next_stage", 2)))
-    target_elo = payload.get("target_elo")
-    previous_titles = payload.get("previous_titles", [])
-
-    _GAMES_CACHE.pop(username.lower(), None)
     games = get_recent_games(username)
     if not games:
-        return jsonify({"error": "No games found"}), 400
+        return jsonify({"error": "No games found"}), 404
 
-    sample = games[:25]
-    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{next_stage}_{safe_latest}.json")
+    payload = request.get_json(silent=True) or {}
+    next_stage = int(payload.get("next_stage", 2))
+    target_elo = payload.get("target_elo")
+    previous_titles = payload.get("previous_titles", [])
+    live_rating = extract_latest_rating(games, username)
 
     report = generate_scouting_report(
-        username,
-        sample,
+        username=username,
+        games=games,
         stage=next_stage,
-        target_elo=int(target_elo) if target_elo else None,
+        target_elo=target_elo,
         previous_titles=previous_titles
     )
-    if report.get("ai_available"):
-        with open(cache_path, "w") as f:
-            json.dump(report, f)
-
-    live_rating = extract_latest_rating(sample, username)
-    habit_status = evaluate_player_habits(sample, username, stage=next_stage)
-    for lesson in report.get("lessons", []):
-        h_key = lesson.get("habit_key", "low_blunders")
-        lesson["habit_progress"] = habit_status.get(
-            h_key, {"count": 0, "total": 10, "target": 6, "completed": False}
-        )
 
     return jsonify({
         "stage": next_stage,
         "live_rating": live_rating,
         "report": report
     })
-
 
 @app.route("/api/puzzles/more")
 def api_more_puzzles():
