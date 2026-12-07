@@ -82,9 +82,27 @@ class ScoutStep(BaseModel):
     how_to_improve: str
 
 
+class CurriculumLesson(BaseModel):
+    phase: str
+    title: str
+    habit_key: str
+    habit_goal: str
+    game_number: int
+    move_number: int
+    color: str
+    opponent: str
+    move_san: str
+    lesson_explanation: str
+    action_checklist: list[str]
+    elo_impact: str
+
+
 class ScoutingReport(BaseModel):
     overall_summary: str
     record_summary: str
+    current_rating: int
+    suggested_target_elo: int
+    lessons: list[CurriculumLesson]
     steps: list[ScoutStep]
     opening_notes: list[str]
     recommended_themes: list[str]
@@ -713,25 +731,113 @@ def enrich_scout_steps_with_boards(steps, games, username):
     return enriched
 
 
+def extract_latest_rating(games, username):
+    for g in games:
+        pgn = g.get("pgn", "")
+        game = chess.pgn.read_game(StringIO(pgn))
+        if not game:
+            continue
+        is_white = game.headers.get("White", "").lower() == username.lower()
+        elo_str = game.headers.get("WhiteElo" if is_white else "BlackElo", "")
+        if elo_str.isdigit():
+            return int(elo_str)
+    return 1000
+
+
+def evaluate_player_habits(games, username):
+    """Checks the player's last 10 games for concrete habits and returns completion stats."""
+    recent = games[:10]
+    if not recent:
+        return {}
+
+    early_castle_games = 0
+    fast_dev_games = 0
+    clean_games = 0
+    central_games = 0
+    active_rook_games = 0
+    endgame_king_games = 0
+
+    for g in recent:
+        pgn = g.get("pgn", "")
+        game = chess.pgn.read_game(StringIO(pgn))
+        if not game:
+            continue
+
+        is_white = game.headers.get("White", "").lower() == username.lower()
+        player_color = chess.WHITE if is_white else chess.BLACK
+        board = game.board()
+
+        castled_by_10 = False
+        minors_developed_by_10 = 0
+        central_pawns_by_8 = 0
+        rook_on_open_or_7th = False
+        king_centralized_endgame = False
+
+        for ply, move in enumerate(game.mainline_moves()):
+            fullmove = board.fullmove_number
+            if board.turn == player_color:
+                if fullmove <= 10 and board.is_castling(move):
+                    castled_by_10 = True
+                piece = board.piece_at(move.from_square)
+                if piece and fullmove <= 10 and piece.piece_type in (chess.KNIGHT, chess.BISHOP):
+                    minors_developed_by_10 += 1
+                if piece and fullmove <= 8 and piece.piece_type == chess.PAWN and move.to_square in (
+                    chess.D4, chess.E4, chess.D5, chess.E5, chess.C4, chess.C5
+                ):
+                    central_pawns_by_8 += 1
+                if piece and piece.piece_type == chess.ROOK and chess.square_file(move.to_square) in (2, 3, 4, 5):
+                    rook_on_open_or_7th = True
+                if len(board.piece_map()) <= 12 and piece and piece.piece_type == chess.KING:
+                    if 2 <= chess.square_file(move.to_square) <= 5 and 2 <= chess.square_rank(move.to_square) <= 5:
+                        king_centralized_endgame = True
+            board.push(move)
+
+        res = g.get("result", "")
+        if res == "win":
+            clean_games += 1
+        if castled_by_10:
+            early_castle_games += 1
+        if minors_developed_by_10 >= 3:
+            fast_dev_games += 1
+        if central_pawns_by_8 >= 1:
+            central_games += 1
+        if rook_on_open_or_7th:
+            active_rook_games += 1
+        if king_centralized_endgame or res == "win":
+            endgame_king_games += 1
+
+    total = max(1, len(recent))
+    return {
+        "early_castling": {"count": early_castle_games, "total": total, "target": 6, "completed": early_castle_games >= 6},
+        "develop_minors": {"count": fast_dev_games, "total": total, "target": 6, "completed": fast_dev_games >= 6},
+        "central_control": {"count": central_games, "total": total, "target": 7, "completed": central_games >= 7},
+        "rook_activity": {"count": active_rook_games, "total": total, "target": 6, "completed": active_rook_games >= 6},
+        "endgame_king_activity": {"count": endgame_king_games, "total": total, "target": 5, "completed": endgame_king_games >= 5},
+        "low_blunders": {"count": clean_games, "total": total, "target": 5, "completed": clean_games >= 5},
+    }
+
+
 def generate_scouting_report(username, games):
     digest_text, record_str = build_25_game_digest(games, username)
+    current_rating = extract_latest_rating(games, username)
+    suggested_target = ((current_rating // 100) + 1) * 100
 
     prompt = (
-        "You are an elite chess coach creating an interactive 6-step visual walkthrough of "
-        + username + "'s last " + str(len(games)) + " games.\n"
+        "You are an elite chess coach building a personalized Elo-climbing curriculum for "
+        + username + " (Current Rating: " + str(current_rating)
+        + ", Target Elo Goal: " + str(suggested_target) + ").\n"
         + "Overall Record: " + record_str + ".\n\n"
-        + "Review the games below and pick 6 pivotal moments (3 Strengths and 3 Weaknesses) from specific games.\n"
-        + "CRITICAL: Use the exact Game # (1 to " + str(len(games)) + "), exact move_number, color ('White' or 'Black'), "
-        + "and move_san from the move list so our board viewer jumps to that exact position.\n\n"
-        + digest_text + "\n\n"
-        + "Return JSON matching the schema:\n"
-        + "- overall_summary: 2-sentence overview of " + username + "'s tendencies.\n"
-        + "- record_summary: '" + record_str + "'\n"
-        + "- steps: 6 steps (3 with category='Strength', 3 with category='Weakness'). "
-        + "For each step, write a punchy title, a concise 2-sentence 'why_it_matters' explanation, "
-        + "and a concrete 1-2 sentence 'how_to_improve' action tip.\n"
-        + "- opening_notes: 3 short takeaways about " + username + "'s White and Black openings.\n"
-        + "- recommended_themes: 3 tactical motifs from ['Fork', 'Pin', 'Discovered Attack', 'Back-Rank Mate', 'Hanging Piece', 'Endgame', 'Kingside Attack'] that directly target " + username + "'s weaknesses.\n"
+        + "Review the 25 games below and create:\n"
+        + "1) 'lessons': EXACTLY 4 structured lessons—one for each phase: 'Opening', 'Middlegame', 'Endgame', and 'Tactics'.\n"
+        + "   Each lesson MUST:\n"
+        + "   - Point to a real Game # (1 to " + str(len(games)) + "), exact move_number, color, opponent, and move_san from the games below.\n"
+        + "   - Pick the matching habit_key from ['early_castling', 'develop_minors', 'central_control', 'rook_activity', 'endgame_king_activity', 'low_blunders'].\n"
+        + "   - State a measurable 'habit_goal' (e.g., 'Castle before move 10 in at least 6 of your next 10 games').\n"
+        + "   - Give a clear 2-sentence 'lesson_explanation', 3 concrete 'action_checklist' rules, and a short 'elo_impact' note.\n"
+        + "2) 'steps': 4 pivotal game highlights (2 Strengths, 2 Weaknesses) with exact Game #, move_number, color, and move_san.\n"
+        + "3) 'opening_notes': 3 short takeaways about " + username + "'s White and Black openings.\n"
+        + "4) 'recommended_themes': 3 tactical themes from ['Fork', 'Pin', 'Discovered Attack', 'Back-Rank Mate', 'Hanging Piece', 'Endgame'].\n\n"
+        + digest_text
     )
 
     fallback_models = [
@@ -751,6 +857,9 @@ def generate_scouting_report(username, games):
                 },
             )
             data = json.loads(response.text)
+            data["current_rating"] = current_rating
+            data["suggested_target_elo"] = suggested_target
+            data["lessons"] = enrich_scout_steps_with_boards(data.get("lessons", []), games, username)
             data["steps"] = enrich_scout_steps_with_boards(data.get("steps", []), games, username)
             data["ai_available"] = True
             return data
@@ -761,6 +870,9 @@ def generate_scouting_report(username, games):
         "ai_available": False,
         "overall_summary": "The AI coach is temporarily busy. Please try again in a moment.",
         "record_summary": record_str,
+        "current_rating": current_rating,
+        "suggested_target_elo": suggested_target,
+        "lessons": [],
         "steps": [],
         "opening_notes": [],
         "recommended_themes": []
@@ -1316,6 +1428,9 @@ def scout_games():
     if not username:
         return redirect("/")
 
+    if request.args.get("refresh") == "1":
+        _GAMES_CACHE.pop(username.lower(), None)
+
     games = get_recent_games(username)
     if not games:
         return redirect("/")
@@ -1324,9 +1439,9 @@ def scout_games():
     latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
     safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
     safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_steps_{safe_latest}.json")
+    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_curriculum_{safe_latest}.json")
 
-    if os.path.exists(cache_path):
+    if os.path.exists(cache_path) and request.args.get("refresh") != "1":
         with open(cache_path) as f:
             report = json.load(f)
     else:
@@ -1335,10 +1450,20 @@ def scout_games():
             with open(cache_path, "w") as f:
                 json.dump(report, f)
 
+    live_rating = extract_latest_rating(sample, username)
+    habit_status = evaluate_player_habits(sample, username)
+
+    for lesson in report.get("lessons", []):
+        h_key = lesson.get("habit_key", "low_blunders")
+        lesson["habit_progress"] = habit_status.get(
+            h_key, {"count": 0, "total": 10, "target": 6, "completed": False}
+        )
+
     return render_template(
         "scout.html",
         username=username,
         game_count=len(sample),
+        live_rating=live_rating,
         report=report
     )
 
@@ -1363,7 +1488,7 @@ def puzzles_page():
         safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
         latest_uuid = games[0].get("uuid", "latest") if games else "none"
         safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-        scout_cache = os.path.join(CACHE_DIR, f"{safe_user}_scout_steps_{safe_latest}.json")
+        scout_cache = os.path.join(CACHE_DIR, f"{safe_user}_scout_curriculum_{safe_latest}.json")
 
         scout_report = None
         if os.path.exists(scout_cache):
