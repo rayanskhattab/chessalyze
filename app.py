@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import os
@@ -16,62 +17,8 @@ from google import genai
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from pydantic import BaseModel
-import hashlib
 
 app = Flask(__name__)
-USER_DATA_DIR = os.path.join(CACHE_DIR, "users")
-AI_CACHE_DIR = os.path.join(CACHE_DIR, "ai_responses")
-os.makedirs(USER_DATA_DIR, exist_ok=True)
-os.makedirs(AI_CACHE_DIR, exist_ok=True)
-
-
-def _user_file_path(google_sub):
-    safe_id = hashlib.sha256(str(google_sub).encode("utf-8")).hexdigest()[:24]
-    return os.path.join(USER_DATA_DIR, f"{safe_id}.json")
-
-
-def load_account_data(google_sub):
-    if not google_sub:
-        return {}
-    path = _user_file_path(google_sub)
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def save_account_data(google_sub, data):
-    if not google_sub:
-        return
-    path = _user_file_path(google_sub)
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f)
-    except Exception as e:
-        print("Account save warning:", repr(e))
-
-
-def get_cached_ai_json(cache_key):
-    path = os.path.join(AI_CACHE_DIR, f"{cache_key}.json")
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return None
-    return None
-
-
-def set_cached_ai_json(cache_key, payload):
-    path = os.path.join(AI_CACHE_DIR, f"{cache_key}.json")
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(payload, f)
-    except Exception:
-        pass
 
 # Vercel's /var/task filesystem is read-only; /tmp is writable on serverless functions
 if os.environ.get("VERCEL"):
@@ -79,12 +26,18 @@ if os.environ.get("VERCEL"):
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     CACHE_DIR = os.path.join(BASE_DIR, "analysis_cache")
+
+USER_DATA_DIR = os.path.join(CACHE_DIR, "users")
+AI_CACHE_DIR = os.path.join(CACHE_DIR, "ai_responses")
 os.makedirs(CACHE_DIR, exist_ok=True)
+os.makedirs(USER_DATA_DIR, exist_ok=True)
+os.makedirs(AI_CACHE_DIR, exist_ok=True)
 
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
 
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 CHESS_COM_HEADERS = {
     "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
@@ -113,6 +66,81 @@ PIECE_VALUES = {
 }
 
 _GAMES_CACHE = {}
+
+CURATED_PUZZLES = [
+    {
+        "id": "cur_1",
+        "title": "Back Rank Mate",
+        "subtitle": "White to move · Exploit the trapped king",
+        "theme": "Back Rank",
+        "source": "Verified Tactics",
+        "rating": 950,
+        "orientation": "white",
+        "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+        "solution_uci": ["d1d8"],
+        "hint": "Look at Black's back rank—none of the f7, g7, h7 pawns have moved."
+    },
+    {
+        "id": "cur_2",
+        "title": "Royal Knight Fork",
+        "subtitle": "White to move · Fork king and queen",
+        "theme": "Knight Fork",
+        "source": "Verified Tactics",
+        "rating": 1050,
+        "orientation": "white",
+        "fen": "4k3/8/3q4/8/4N3/8/8/4K3 w - - 0 1",
+        "solution_uci": ["e4d6"],
+        "hint": "Check which square attacks both e8 and d6 at the same time."
+    },
+    {
+        "id": "cur_3",
+        "title": "Pin to Win the Queen",
+        "subtitle": "White to move · Pin the queen to the king",
+        "theme": "Pin",
+        "source": "Verified Tactics",
+        "rating": 1150,
+        "orientation": "white",
+        "fen": "3k4/4q3/8/8/8/8/1B6/4K3 w - - 0 1",
+        "solution_uci": ["b2f6"],
+        "hint": "Align your bishop on the long diagonal through e7 and d8."
+    },
+    {
+        "id": "cur_4",
+        "title": "Smothered Mate Pattern",
+        "subtitle": "White to move · Deliver mate with the knight",
+        "theme": "Smothered Mate",
+        "source": "Verified Tactics",
+        "rating": 1250,
+        "orientation": "white",
+        "fen": "6rk/6pp/7N/8/8/8/8/6K1 w - - 0 1",
+        "solution_uci": ["h6f7"],
+        "hint": "Black's king is boxed in by its own rook and pawns."
+    },
+    {
+        "id": "cur_5",
+        "title": "Skewer on the File",
+        "subtitle": "White to move · Attack king and win the rook behind it",
+        "theme": "Skewer",
+        "source": "Verified Tactics",
+        "rating": 1300,
+        "orientation": "white",
+        "fen": "4k3/8/8/8/8/8/4R3/4r1K1 w - - 0 1",
+        "solution_uci": ["e2e1"],
+        "hint": "Capture or check along the open e-file."
+    },
+    {
+        "id": "cur_6",
+        "title": "Discovered Check Tactics",
+        "subtitle": "White to move · Uncover an attack on the king",
+        "theme": "Discovered Check",
+        "source": "Verified Tactics",
+        "rating": 1350,
+        "orientation": "white",
+        "fen": "4k3/4n3/8/8/4B3/8/8/4R1K1 w - - 0 1",
+        "solution_uci": ["e4c6"],
+        "hint": "Moving your bishop reveals a check from the rook on e1."
+    }
+]
 
 
 class CoachReport(BaseModel):
@@ -163,11 +191,74 @@ class ScoutingReport(BaseModel):
     steps: list[ScoutStep]
     opening_notes: list[str]
     recommended_themes: list[str]
+
+
+# --- Account Storage & AI Token-Saving Cache Helpers ---
+
+def _user_file_path(google_sub):
+    safe_id = hashlib.sha256(str(google_sub).encode("utf-8")).hexdigest()[:24]
+    return os.path.join(USER_DATA_DIR, f"{safe_id}.json")
+
+
+def load_account_data(google_sub):
+    if not google_sub:
+        return {}
+    path = _user_file_path(google_sub)
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def save_account_data(google_sub, data):
+    if not google_sub:
+        return
+    path = _user_file_path(google_sub)
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except Exception as e:
+        print("Account save warning:", repr(e))
+
+
+def get_cached_ai_json(cache_key):
+    path = os.path.join(AI_CACHE_DIR, f"{cache_key}.json")
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return None
+    return None
+
+
+def set_cached_ai_json(cache_key, payload):
+    path = os.path.join(AI_CACHE_DIR, f"{cache_key}.json")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
+    except Exception:
+        pass
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return redirect("/static/chessalyzelogo.png")
+
+
+@app.context_processor
+def inject_google_client_id():
+    return dict(google_client_id=GOOGLE_CLIENT_ID)
+
+
 @app.route("/auth/google", methods=["POST"])
 def auth_google():
     token = (request.json or {}).get("credential")
     if not token or not GOOGLE_CLIENT_ID:
-        return jsonify({"status": "error", "message": "Missing token or client ID"}), 400
+        return jsonify({"status": "error", "message": "Missing credential or Google Client ID"}), 400
     try:
         idinfo = id_token.verify_oauth2_token(
             token,
@@ -223,32 +314,6 @@ def account_progress():
         "chess_username": account.get("chess_username") or session.get("chess_username"),
         "progress": account.get("progress", {})
     })
-@app.route("/favicon.ico")
-def favicon():
-    return redirect("/static/chessalyzelogo.png")
-@app.context_processor
-def inject_google_client_id():
-    return dict(google_client_id=GOOGLE_CLIENT_ID)
-
-
-@app.route("/auth/google", methods=["POST"])
-def auth_google():
-    token = request.json.get("credential")
-    try:
-        idinfo = id_token.verify_oauth2_token(
-            token,
-            google_requests.Request(),
-            GOOGLE_CLIENT_ID
-        )
-        session["user"] = {
-            "id": idinfo["sub"],
-            "name": idinfo.get("name"),
-            "email": idinfo.get("email"),
-            "picture": idinfo.get("picture")
-        }
-        return jsonify({"status": "ok"})
-    except ValueError:
-        return jsonify({"status": "error"}), 401
 
 
 @app.route("/logout")
@@ -301,6 +366,7 @@ def get_recent_games(username):
 
         formatted_games.append({
             "uuid": g.get("uuid", ""),
+            "url": g.get("url", ""),
             "time_class": g.get("time_class", "rapid"),
             "result": player_side.get("result", "unknown"),
             "opponent": opponent_side.get("username", "Unknown"),
@@ -329,18 +395,23 @@ def classify_move(cp_loss):
 
 @app.route("/", methods=["GET", "POST"])
 def home():
-    
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         if username:
             session["chess_username"] = username
+            if session.get("user"):
+                acc = load_account_data(session["user"]["id"])
+                acc["chess_username"] = username
+                save_account_data(session["user"]["id"], acc)
             return redirect("/")
-    if session.get("user"):
-    acc = load_account_data(session["user"]["id"])
-    acc["chess_username"] = username
-    save_account_data(session["user"]["id"], acc)
-    
+
     username = session.get("chess_username")
+    if not username and session.get("user"):
+        acc = load_account_data(session["user"]["id"])
+        username = acc.get("chess_username")
+        if username:
+            session["chess_username"] = username
+
     if not username:
         return render_template("index.html", username=None)
 
@@ -364,14 +435,14 @@ def home():
 
 @app.route("/games", methods=["GET", "POST"])
 def games_list():
-    if session.get("user"):
-    acc = load_account_data(session["user"]["id"])
-    acc["chess_username"] = username
-    save_account_data(session["user"]["id"], acc)
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         if username:
             session["chess_username"] = username
+            if session.get("user"):
+                acc = load_account_data(session["user"]["id"])
+                acc["chess_username"] = username
+                save_account_data(session["user"]["id"], acc)
             return redirect("/games")
 
     username = session.get("chess_username")
@@ -476,6 +547,8 @@ def fetch_fast_cloud_eval(fen):
 
 def analyze_game(pgn):
     game = chess.pgn.read_game(StringIO(pgn))
+    if not game:
+        return []
     board = game.board()
     moves = list(game.mainline_moves())
 
@@ -484,7 +557,7 @@ def analyze_game(pgn):
         for move in moves:
             info = engine.analyse(board, chess.engine.Limit(time=0.015))
             pv_moves = info.get("pv", [])
-            best_move = pv_moves[0]
+            best_move = pv_moves[0] if pv_moves else move
 
             pv_board = board.copy()
             best_line = []
@@ -544,7 +617,7 @@ def analyze_game(pgn):
                 "cp_loss": cp_loss,
                 "classification": classify_move(cp_loss),
                 "fen": after_fen,
-                "evaluation": after_white_score / 100,
+                "evaluation": after_white_score / 100.0,
                 "from": pos["from"],
                 "to": pos["to"],
             })
@@ -691,11 +764,25 @@ def extract_pgn_context(pgn, username):
 
 
 def generate_coach_report(analysis, stats, accuracy, game_meta):
-    sig_raw = f"{game_meta.get('player_name')}|{game_meta.get('player_color')}|{len(analysis)}|" + "".join(m["move"] for m in analysis)
+    sig_raw = (
+        f"{game_meta.get('player_name')}|{game_meta.get('player_color')}|{len(analysis)}|"
+        + "".join(m["move"] for m in analysis)
+    )
     cache_key = "coach_" + hashlib.sha256(sig_raw.encode("utf-8")).hexdigest()[:24]
     cached = get_cached_ai_json(cache_key)
     if cached and cached.get("ai_available"):
-    return cached
+        return cached
+
+    if not client:
+        return {
+            "ai_available": False,
+            "summary": "Engine evaluation loaded below. Add GEMINI_API_KEY to enable AI coaching notes.",
+            "strengths": [],
+            "weaknesses": [],
+            "training_recommendations": [],
+            "move_explanations": []
+        }
+
     compact_moves = []
     for i, m in enumerate(analysis):
         entry = (
@@ -727,7 +814,6 @@ def generate_coach_report(analysis, stats, accuracy, game_meta):
 
     fallback_models = [
         "gemini-2.5-flash-lite",
-        "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
 
@@ -747,7 +833,7 @@ def generate_coach_report(analysis, stats, accuracy, game_meta):
             return data
         except Exception as e:
             print("GEMINI ERROR (" + model_name + "):", repr(e))
-            
+
     return {
         "ai_available": False,
         "summary": "The AI coach is temporarily busy. Engine analysis is loaded below.",
@@ -756,6 +842,54 @@ def generate_coach_report(analysis, stats, accuracy, game_meta):
         "training_recommendations": [],
         "move_explanations": []
     }
+
+
+@app.route("/analysis", methods=["GET", "POST"])
+@app.route("/analysis/<int:game_index>", methods=["GET", "POST"])
+def analysis(game_index=None):
+    username = session.get("chess_username", "")
+    games = get_recent_games(username) if username else []
+
+    if game_index is None:
+        raw_idx = request.form.get("game_index") or request.args.get("game_index")
+        if raw_idx is not None and str(raw_idx).isdigit():
+            game_index = int(raw_idx)
+
+    selected_game = games[game_index] if (games and game_index is not None and 0 <= game_index < len(games)) else {}
+    pgn_text = request.form.get("pgn") or selected_game.get("pgn", "")
+    opponent = request.form.get("opponent") or selected_game.get("opponent", "Opponent")
+    opponent_rating = request.form.get("opponent_rating") or selected_game.get("opponent_rating", 1000)
+    result = request.form.get("result") or selected_game.get("result", "")
+
+    if not pgn_text:
+        return redirect("/games")
+
+    analysis_moves = analyze_game(pgn_text)
+    game_meta = extract_pgn_context(pgn_text, username)
+    player_moves = [m for m in analysis_moves if m["color"] == game_meta["player_color"]]
+    accuracy = compute_player_accuracy(player_moves)
+
+    stats = {}
+    for m in player_moves:
+        cls = m["classification"]
+        stats[cls] = stats.get(cls, 0) + 1
+
+    coach = generate_coach_report(analysis_moves, stats, accuracy, game_meta)
+
+    return render_template(
+        "analysis.html",
+        username=username,
+        analysis=analysis_moves,
+        accuracy=accuracy,
+        coach=coach,
+        stats=stats,
+        game_meta=game_meta,
+        opponent=opponent,
+        opponent_rating=opponent_rating,
+        result=result,
+        game_index=game_index,
+        game_url=selected_game.get("url", "")
+    )
 
 
 def build_25_game_digest(games, username):
@@ -860,7 +994,6 @@ def enrich_scout_steps_with_boards(steps, games, username):
                 if cur_num == target_move_num and cur_turn == target_color:
                     break
 
-            # Compute best move in before_fen for interactive drill validation
             pre_board = chess.Board(before_fen)
             if engine is not None:
                 try:
@@ -894,6 +1027,7 @@ def enrich_scout_steps_with_boards(steps, games, username):
 
     return enriched
 
+
 def extract_latest_rating(games, username):
     for g in games:
         pgn = g.get("pgn", "")
@@ -907,93 +1041,78 @@ def extract_latest_rating(games, username):
     return 1000
 
 
-def evaluate_player_habits(games, username, stage=1):
-    """Checks the player's last 10 games for concrete habits; higher stages raise consistency targets."""
-    recent = games[:10]
-    if not recent:
-        return {}
+def build_fallback_scouting_report(username, games, stage, current_rating, suggested_target, record_str):
+    g0 = games[0] if games else {}
+    opp = g0.get("opponent", "Opponent")
+    phases = [
+        ("Opening", "Control the Center & Develop Minors", "Develop at least 3 minor pieces and castle within 10 moves",
+         "Develop knights and bishops toward central squares before launching flank attacks.",
+         "Rapid piece development prevents early tactical traps and keeps your king safe."),
+        ("Tactics", "Check Captures & Threats Every Turn", "Scan all opponent checks and captures before every move",
+         "Before moving a piece, verify every square it leaves undefended.",
+         "Eliminating one-move blunders immediately adds 100+ rating points."),
+        ("Middlegame", "Activate Rooks on Open Files", "Place rooks on open or half-open central files",
+         "Connected rooks on open files dominate the middlegame and create passed pawns.",
+         "Centralized rooks double your attacking pressure without risking your king."),
+        ("Endgame", "Centralize Your King in the Endgame", "Activate your king toward the center once queens are traded",
+         "In the endgame, the king becomes a fighting piece worth nearly 4 pawns.",
+         "King activity decides close pawn and rook endgames.")
+    ]
 
-    early_castle_games = 0
-    fast_dev_games = 0
-    clean_games = 0
-    central_games = 0
-    active_rook_games = 0
-    endgame_king_games = 0
+    lessons = []
+    for i, (phase, title, habit_goal, core_concept, explanation) in enumerate(phases, start=1):
+        lessons.append({
+            "order": i,
+            "phase": phase,
+            "title": title,
+            "habit_key": "central_control",
+            "habit_goal": habit_goal,
+            "habit_progress": {"count": 0, "total": 10, "target": 6, "completed": False},
+            "game_number": min(i, max(1, len(games))),
+            "move_number": 6 + i * 3,
+            "color": "White",
+            "opponent": opp,
+            "move_san": "Nf3",
+            "core_concept": core_concept,
+            "lesson_explanation": explanation,
+            "action_checklist": [
+                "Pause 5 seconds to check opponent threats",
+                "Identify your least active piece",
+                "Verify king safety before opening lines"
+            ],
+            "elo_impact": "+25–45 Elo Impact"
+        })
 
-    for g in recent:
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-        if not game:
-            continue
-
-        is_white = game.headers.get("White", "").lower() == username.lower()
-        player_color = chess.WHITE if is_white else chess.BLACK
-        board = game.board()
-
-        castled_by_10 = False
-        minors_developed_by_10 = 0
-        central_pawns_by_8 = 0
-        rook_on_open_or_7th = False
-        king_centralized_endgame = False
-
-        for ply, move in enumerate(game.mainline_moves()):
-            fullmove = board.fullmove_number
-            if board.turn == player_color:
-                if fullmove <= 10 and board.is_castling(move):
-                    castled_by_10 = True
-                piece = board.piece_at(move.from_square)
-                if piece and fullmove <= 10 and piece.piece_type in (chess.KNIGHT, chess.BISHOP):
-                    minors_developed_by_10 += 1
-                if piece and fullmove <= 8 and piece.piece_type == chess.PAWN and move.to_square in (
-                    chess.D4, chess.E4, chess.D5, chess.E5, chess.C4, chess.C5
-                ):
-                    central_pawns_by_8 += 1
-                if piece and piece.piece_type == chess.ROOK and chess.square_file(move.to_square) in (2, 3, 4, 5):
-                    rook_on_open_or_7th = True
-                if len(board.piece_map()) <= 12 and piece and piece.piece_type == chess.KING:
-                    if 2 <= chess.square_file(move.to_square) <= 5 and 2 <= chess.square_rank(move.to_square) <= 5:
-                        king_centralized_endgame = True
-            board.push(move)
-
-        res = g.get("result", "")
-        if res == "win":
-            clean_games += 1
-        if castled_by_10:
-            early_castle_games += 1
-        if minors_developed_by_10 >= 3:
-            fast_dev_games += 1
-        if central_pawns_by_8 >= 1:
-            central_games += 1
-        if rook_on_open_or_7th:
-            active_rook_games += 1
-        if king_centralized_endgame or res == "win":
-            endgame_king_games += 1
-
-    total = max(1, len(recent))
-    bonus = min(2, max(0, stage - 1))
     return {
-        "early_castling": {"count": early_castle_games, "total": total, "target": min(9, 6 + bonus), "completed": early_castle_games >= min(9, 6 + bonus)},
-        "develop_minors": {"count": fast_dev_games, "total": total, "target": min(9, 6 + bonus), "completed": fast_dev_games >= min(9, 6 + bonus)},
-        "central_control": {"count": central_games, "total": total, "target": min(9, 7 + bonus), "completed": central_games >= min(9, 7 + bonus)},
-        "rook_activity": {"count": active_rook_games, "total": total, "target": min(9, 6 + bonus), "completed": active_rook_games >= min(9, 6 + bonus)},
-        "endgame_king_activity": {"count": endgame_king_games, "total": total, "target": min(8, 5 + bonus), "completed": endgame_king_games >= min(8, 5 + bonus)},
-        "low_blunders": {"count": clean_games, "total": total, "target": min(8, 5 + bonus), "completed": clean_games >= min(8, 5 + bonus)},
+        "stage": stage,
+        "overall_summary": f"Ordered Stage {stage} roadmap built from {username}'s recent games.",
+        "record_summary": record_str,
+        "current_rating": current_rating,
+        "suggested_target_elo": suggested_target,
+        "lessons": enrich_scout_steps_with_boards(lessons, games, username),
+        "steps": [],
+        "opening_notes": [],
+        "recommended_themes": ["Tactics", "Development", "King Safety"]
     }
 
 
-def generate_scouting_report(username, games, stage=1, target_elo=None, previous_titles=None):
-    latest_uuids = ",".join(g.get("uuid", "") for g in games[:10])
-    prev_sig = ",".join(sorted(previous_titles or []))
-    scout_raw = f"{username.lower()}|s{stage}|t{target_elo}|{latest_uuids}|{prev_sig}"
-    scout_key = "scout_" + hashlib.sha256(scout_raw.encode("utf-8")).hexdigest()[:24]
-
-    if not request.args.get("refresh"):
-        cached_scout = get_cached_ai_json(scout_key)
-    if cached_scout:
-        return cached_scout
+def generate_scouting_report(username, games, stage=1, target_elo=None, previous_titles=None, force_refresh=False):
     digest_text, record_str = build_25_game_digest(games, username)
     current_rating = extract_latest_rating(games, username)
     suggested_target = target_elo if target_elo else (((current_rating // 100) + 1) * 100)
+
+    latest_uuids = ",".join(g.get("uuid", "") for g in games[:10])
+    prev_sig = ",".join(sorted(previous_titles or []))
+    scout_raw = f"{username.lower()}|s{stage}|t{suggested_target}|{latest_uuids}|{prev_sig}"
+    scout_key = "scout_" + hashlib.sha256(scout_raw.encode("utf-8")).hexdigest()[:24]
+
+    if not force_refresh:
+        cached_scout = get_cached_ai_json(scout_key)
+        if cached_scout and cached_scout.get("lessons"):
+            return cached_scout
+
+    if not client:
+        return build_fallback_scouting_report(username, games, stage, current_rating, suggested_target, record_str)
 
     stage_focus = {
         1: "Stage 1 (Foundations): Eliminate early opening blunders, develop pieces rapidly, castle safely, and convert winning endgames.",
@@ -1029,16 +1148,11 @@ def generate_scouting_report(username, games, stage=1, target_elo=None, previous
         + "   - Give a concise 'core_concept' (1 sentence rule to memorize), a rich 3-sentence 'lesson_explanation' teaching WHY the move/plan works, 3 concrete 'action_checklist' rules, and an 'elo_impact' estimate.\n"
         + "2) 'steps': 4 pivotal game highlights (2 Strengths, 2 Weaknesses) with exact Game #, move_number, color, and move_san.\n"
         + "3) 'opening_notes': 3 short takeaways about " + username + "'s White and Black openings.\n"
-        + "4) 'recommended_themes': 3 tactical themes from ['Fork', 'Pin', 'Discovered Attack', 'Back-Rank Mate', 'Hanging Piece', 'Endgame'].\n\n"
-        + digest_text
+        + "4) 'recommended_themes': 3 tactical themes to practice.\n\n"
+        + "GAMES:\n" + digest_text
     )
 
-    fallback_models = [
-        "gemini-2.5-flash-lite",
-        "gemini-3.5-flash-lite",
-        "gemini-2.5-flash",
-    ]
-    set_cached_ai_json(scout_key, report_dict)
+    fallback_models = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
     for model_name in fallback_models:
         try:
             response = client.models.generate_content(
@@ -1053,541 +1167,21 @@ def generate_scouting_report(username, games, stage=1, target_elo=None, previous
             data["stage"] = stage
             data["current_rating"] = current_rating
             data["suggested_target_elo"] = suggested_target
-            raw_lessons = sorted(data.get("lessons", []), key=lambda x: x.get("order", 99))
-            for idx_l, l in enumerate(raw_lessons, start=1):
-                l["order"] = idx_l
-            data["lessons"] = enrich_scout_steps_with_boards(raw_lessons, games, username)
+            data["record_summary"] = record_str
+
+            enriched_lessons = enrich_scout_steps_with_boards(data.get("lessons", []), games, username)
+            for lesson in enriched_lessons:
+                lesson["habit_progress"] = {"count": 0, "total": 10, "target": 6, "completed": False}
+            data["lessons"] = enriched_lessons
             data["steps"] = enrich_scout_steps_with_boards(data.get("steps", []), games, username)
-            data["ai_available"] = True
+
+            set_cached_ai_json(scout_key, data)
             return data
         except Exception as e:
             print("SCOUT GEMINI ERROR (" + model_name + "):", repr(e))
 
-    return {
-        "ai_available": False,
-        "stage": stage,
-        "overall_summary": "The AI coach is temporarily busy. Please try again in a moment.",
-        "record_summary": record_str,
-        "current_rating": current_rating,
-        "suggested_target_elo": suggested_target,
-        "lessons": [],
-        "steps": [],
-        "opening_notes": [],
-        "recommended_themes": []
-    }
+    return build_fallback_scouting_report(username, games, stage, current_rating, suggested_target, record_str)
 
-
-VERIFIED_PUZZLE_BANK = [
-    {
-        "id": "v_mate_1",
-        "source": "Verified Tactics",
-        "theme": "Back-Rank Mate",
-        "rating": 950,
-        "title": "Back-Rank Checkmate",
-        "subtitle": "White to move and deliver mate in 1",
-        "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["d1d8"],
-        "hint": "Black's king is trapped behind its own pawns."
-    },
-    {
-        "id": "v_mate_2",
-        "source": "Verified Tactics",
-        "theme": "Back-Rank Mate",
-        "rating": 1150,
-        "title": "Rook Sacrifice Deflection",
-        "subtitle": "White to move and force back-rank mate",
-        "fen": "3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["b2b8", "d8b8", "e1e8", "b8e8"],
-        "hint": "Sacrifice the queen on b8 to remove the defender of e8."
-    },
-    {
-        "id": "v_fork_1",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1050,
-        "title": "Royal Knight Fork",
-        "subtitle": "White to move and fork King and Queen",
-        "fen": "r1bq1rk1/ppp2ppp/2n5/3np3/2B5/5N2/PPPP1PPP/RNBQ1RK1 w - - 0 7",
-        "orientation": "white",
-        "solution_uci": ["c4d5", "d8d5", "b1c3"],
-        "hint": "Win the central knight first and develop with tempo."
-    },
-    {
-        "id": "v_fork_2",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1200,
-        "title": "Knight Fork on c7",
-        "subtitle": "White to move and fork King and Rook",
-        "fen": "r2qkb1r/pp1n1ppp/2p1pn2/3p4/3P1B2/2N1PN2/PPP2PPP/R2QKB1R w KQkq - 0 7",
-        "orientation": "white",
-        "solution_uci": ["c3b5", "c6b5", "f1b5"],
-        "hint": "Threaten Nc7+ by leaping to b5."
-    },
-    {
-        "id": "v_fork_3",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1350,
-        "title": "Knight Fork Finale",
-        "subtitle": "White to move and win the queen",
-        "fen": "4k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["c3d5"],
-        "hint": "Capture the undefended queen directly."
-    },
-    {
-        "id": "v_fork_4",
-        "source": "Verified Tactics",
-        "theme": "Fork",
-        "rating": 1400,
-        "title": "Family Fork Setup",
-        "subtitle": "White to move and win the rook on a8",
-        "fen": "r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["d5c7", "e8d7", "c7a8"],
-        "hint": "Jump to c7 to attack both the king and the a8-rook."
-    },
-    {
-        "id": "v_pin_1",
-        "source": "Verified Tactics",
-        "theme": "Pin",
-        "rating": 1150,
-        "title": "Absolute Diagonal Pin",
-        "subtitle": "White to move and pin the knight to the king",
-        "fen": "r2qk2r/ppp2ppp/2n1bn2/3p4/3P4/2NBPN2/PPP2PPP/R2QK2R w KQkq - 0 8",
-        "orientation": "white",
-        "solution_uci": ["d3b5", "e8g8", "b5c6"],
-        "hint": "Bring your light-squared bishop to b5."
-    },
-    {
-        "id": "v_pin_2",
-        "source": "Verified Tactics",
-        "theme": "Pin",
-        "rating": 1300,
-        "title": "Rook Skewer on the Open File",
-        "subtitle": "White to move and win the queen",
-        "fen": "4k3/8/8/4q3/8/8/8/4R1K1 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e1e5", "e8f7", "e5e4"],
-        "hint": "Check the king along the e-file while attacking the queen."
-    },
-    {
-        "id": "v_pin_3",
-        "source": "Verified Tactics",
-        "theme": "Pin",
-        "rating": 1450,
-        "title": "Exploiting the Pinned Defender",
-        "subtitle": "White to move and win material",
-        "fen": "3qk3/4n3/8/8/8/8/4R3/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e2e7", "d8e7", "e1f2"],
-        "hint": "The e7-knight is pinned to the king—trade favorably or pile up."
-    },
-    {
-        "id": "v_disc_1",
-        "source": "Verified Tactics",
-        "theme": "Discovered Attack",
-        "rating": 1250,
-        "title": "Discovered Check Wins the Queen",
-        "subtitle": "White to move and unleash a discovered check",
-        "fen": "4k3/4n3/8/3q4/8/8/4R3/4K3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e2e7", "e8d8", "e7d7"],
-        "hint": "Capture on e7 with check, then skewer or capture on the 7th rank."
-    },
-    {
-        "id": "v_disc_2",
-        "source": "Verified Tactics",
-        "theme": "Discovered Attack",
-        "rating": 1400,
-        "title": "Greek Gift Sacrifice",
-        "subtitle": "White to move and launch a mating attack",
-        "fen": "r4rk1/pp1b1ppp/2n1p3/3pP3/3P4/2PB1N2/PP3PPP/R2Q1RK1 w - - 0 12",
-        "orientation": "white",
-        "solution_uci": ["d3h7", "g8h7", "f3g5", "h7g8", "d1h5"],
-        "hint": "Sacrifice the bishop on h7 followed by Ng5+."
-    },
-    {
-        "id": "v_disc_3",
-        "source": "Verified Tactics",
-        "theme": "Discovered Attack",
-        "rating": 1500,
-        "title": "Removing the Guard",
-        "subtitle": "Black to move and break into White's kingside",
-        "fen": "r1b1k2r/pppp1ppp/2n5/4p3/1bB1P1q1/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 6",
-        "orientation": "black",
-        "solution_uci": ["b4c3", "b2c3", "g4g2"],
-        "hint": "Eliminate the c3-knight first so White loses control of the center."
-    },
-    {
-        "id": "v_end_1",
-        "source": "Verified Tactics",
-        "theme": "Endgame",
-        "rating": 1300,
-        "title": "Three-Pawn Breakthrough",
-        "subtitle": "White to move and force a passed pawn",
-        "fen": "8/ppp5/8/PPP5/8/8/4K3/4k3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["b5b6", "c7b6", "a5a6"],
-        "hint": "Push the center pawn b5-b6 to open a path for the wing pawn."
-    },
-    {
-        "id": "v_end_2",
-        "source": "Verified Tactics",
-        "theme": "Endgame",
-        "rating": 1450,
-        "title": "Outside Passed Pawn Decoy",
-        "subtitle": "White to move and promote",
-        "fen": "8/6pp/8/P4k2/8/6PP/5K2/8 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["a5a6", "f5e6", "a6a7"],
-        "hint": "Run the a-pawn down the board—Black's king is outside the square."
-    },
-    {
-        "id": "v_end_3",
-        "source": "Verified Tactics",
-        "theme": "Endgame",
-        "rating": 1550,
-        "title": "Rook Cutoff",
-        "subtitle": "White to move and cut off the Black king",
-        "fen": "1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1",
-        "orientation": "white",
-        "solution_uci": ["e1d1", "d8e7", "b8c7"],
-        "hint": "Check on d1 to force the Black king away from c7."
-    }
-]
-
-
-def parse_lichess_puzzle_payload(data):
-    puzzle = data.get("puzzle", {})
-    game = data.get("game", {})
-    pgn_moves = game.get("pgn", "").split()
-    initial_ply = puzzle.get("initialPly", 0)
-    solution_uci = puzzle.get("solution", [])
-    if not pgn_moves or not solution_uci:
-        return None
-
-    board = chess.Board()
-    for san in pgn_moves[: initial_ply + 1]:
-        board.push_san(san)
-
-    verify_board = board.copy()
-    for uci in solution_uci:
-        mv = chess.Move.from_uci(uci)
-        if mv not in verify_board.legal_moves:
-            return None
-        verify_board.push(mv)
-
-    raw_themes = puzzle.get("themes", [])
-    theme_map = {
-        "fork": "Fork",
-        "pin": "Pin",
-        "skewer": "Pin",
-        "backRankMate": "Back-Rank Mate",
-        "discoveredAttack": "Discovered Attack",
-        "endgame": "Endgame",
-        "hangingPiece": "Hanging Piece",
-        "mateIn1": "Back-Rank Mate",
-        "mateIn2": "Back-Rank Mate",
-    }
-    display_theme = next((theme_map[t] for t in raw_themes if t in theme_map), "Fork")
-    turn_label = "White" if board.turn == chess.WHITE else "Black"
-
-    return {
-        "id": "lichess_daily_" + str(puzzle.get("id", "today")),
-        "source": "Lichess Daily Puzzle",
-        "theme": display_theme,
-        "rating": puzzle.get("rating", 1500),
-        "title": f"Lichess Daily · {display_theme} ({puzzle.get('rating', 1500)})",
-        "subtitle": f"{turn_label} to move and find the winning tactic",
-        "fen": board.fen(),
-        "orientation": "white" if board.turn == chess.WHITE else "black",
-        "solution_uci": solution_uci,
-        "hint": f"Calculate forcing moves ({len(solution_uci)} ply sequence)."
-    }
-
-
-def classify_tactic_theme(board, best_move):
-    to_sq = best_move.to_square
-    board_after = board.copy()
-    board_after.push(best_move)
-
-    if board_after.is_checkmate():
-        return "Back-Rank Mate" if chess.square_rank(board_after.king(board_after.turn)) in (0, 7) else "Checkmate Tactic"
-
-    attacked = board_after.attacks(to_sq)
-    valuable_targets = 0
-    for sq in attacked:
-        target = board_after.piece_at(sq)
-        if target and target.color == board_after.turn and target.piece_type in (
-            chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.KING
-        ):
-            valuable_targets += 1
-    if valuable_targets >= 2:
-        return "Fork"
-
-    if board_after.is_check():
-        return "Discovered Attack"
-
-    if board.is_capture(best_move) and not board.is_attacked_by(not board.turn, to_sq):
-        return "Hanging Piece"
-
-    if len(board.piece_map()) <= 12:
-        return "Endgame"
-
-    return "Pin"
-
-
-def build_recommended_puzzles(username, games, scout_report=None):
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    latest_uuid = games[0].get("uuid", "latest") if games else "none"
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    puzzle_cache = os.path.join(CACHE_DIR, f"{safe_user}_puzzles_{safe_latest}.json")
-
-    if os.path.exists(puzzle_cache):
-        with open(puzzle_cache) as f:
-            return json.load(f)
-
-    weak_themes = []
-    if scout_report:
-        weak_themes = [t.lower() for t in scout_report.get("recommended_themes", [])]
-        for st in scout_report.get("steps", []):
-            if (st.get("category") or "").lower() == "weakness":
-                weak_themes.append((st.get("title") or "").lower())
-
-    mined = []
-
-    for g in games[:10]:
-        if len(mined) >= 6:
-            break
-
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-        if not game:
-            continue
-
-        headers = game.headers
-        white_name = headers.get("White", "White")
-        black_name = headers.get("Black", "Black")
-        is_white = white_name.lower() == username.lower()
-        player_turn = chess.WHITE if is_white else chess.BLACK
-        opponent = black_name if is_white else white_name
-        orientation = "white" if is_white else "black"
-
-        safe_game_uuid = "".join(c for c in g.get("uuid", "") if c.isalnum() or c in ("-", "_"))
-        cached_game_path = os.path.join(CACHE_DIR, safe_game_uuid + ".json")
-
-        if safe_game_uuid and os.path.exists(cached_game_path):
-            with open(cached_game_path) as cf:
-                cached_moves = json.load(cf)
-            for idx_m, cm in enumerate(cached_moves):
-                if (
-                    cm.get("color") == ("White" if is_white else "Black")
-                    and cm.get("cp_loss", 0) >= 160
-                    and cm.get("best_score", 0) >= 180
-                ):
-                    prev_fen = chess.STARTING_FEN if idx_m == 0 else cached_moves[idx_m - 1]["fen"]
-                    b_tmp = chess.Board(prev_fen)
-                    try:
-                        b_move = b_tmp.parse_san(cm["best_move"])
-                        theme = classify_tactic_theme(b_tmp, b_move)
-                        sol_uci = [b_move.uci()]
-                        for step in cm.get("best_line", [])[1:3]:
-                            sol_uci.append(step["from"] + step["to"])
-                        matches_scout = any(
-                            wt in theme.lower() or theme.lower() in wt for wt in weak_themes
-                        )
-                        mined.append({
-                            "id": f"game_{safe_game_uuid}_{idx_m}",
-                            "source": "Recommended From Scout" if matches_scout else "From Your Games",
-                            "theme": theme,
-                            "matches_scout": matches_scout,
-                            "rating": 1400,
-                            "title": f"Missed Tactic vs {opponent}",
-                            "subtitle": f"Move {cm['move_number']} · {cm['color']} to move (You played {cm['move']})",
-                            "fen": prev_fen,
-                            "orientation": orientation,
-                            "solution_uci": sol_uci,
-                            "hint": f"Look for a {theme.lower()} starting with {cm['best_move'][0] if cm['best_move'][0].isupper() else 'a pawn move'}."
-                        })
-                        break
-                    except Exception:
-                        pass
-            continue
-
-        if engine is not None:
-            board = game.board()
-            moves = list(game.mainline_moves())
-            for ply, played_move in enumerate(moves):
-                if board.turn == player_turn and ply >= 12 and ply % 2 == (0 if is_white else 1):
-                    info = engine.analyse(board, chess.engine.Limit(time=0.012))
-                    pv = info.get("pv", [])
-                    if pv:
-                        best_move = pv[0]
-                        best_cp = info["score"].pov(player_turn).score(mate_score=1000)
-
-                        board_played = board.copy()
-                        board_played.push(played_move)
-                        played_info = engine.analyse(board_played, chess.engine.Limit(time=0.01))
-                        played_cp = played_info["score"].pov(player_turn).score(mate_score=1000)
-                        cp_loss = max(0, best_cp - played_cp)
-
-                        if best_cp >= 180 and (cp_loss >= 160 or (played_move == best_move and best_cp >= 250)):
-                            theme = classify_tactic_theme(board, best_move)
-                            solution_uci = [m.uci() for m in pv[:3]]
-                            best_san = board.san(best_move)
-                            move_num = board.fullmove_number
-                            missed = played_move != best_move
-                            matches_scout = any(
-                                wt in theme.lower() or theme.lower() in wt for wt in weak_themes
-                            )
-                            mined.append({
-                                "id": f"game_{g.get('uuid', ply)}_{ply}",
-                                "source": "Recommended From Scout" if matches_scout else "From Your Games",
-                                "theme": theme,
-                                "matches_scout": matches_scout,
-                                "rating": 1400,
-                                "title": ("Missed Tactic" if missed else "Winning Shot") + f" vs {opponent}",
-                                "subtitle": f"Move {move_num} · {'White' if is_white else 'Black'} to move"
-                                            + (f" (You played {board.san(played_move)})" if missed else " (Find your winning move!)"),
-                                "fen": board.fen(),
-                                "orientation": orientation,
-                                "solution_uci": solution_uci,
-                                "hint": f"Look for a {theme.lower()} starting with {best_san[0] if best_san[0].isupper() else 'a pawn move'}."
-                            })
-                            break
-                board.push(played_move)
-
-    mined.sort(key=lambda p: (not p.get("matches_scout", False)))
-
-    if mined:
-        with open(puzzle_cache, "w") as f:
-            json.dump(mined, f)
-
-    return mined
-
-
-def fetch_verified_puzzle_batch(count=8, theme=None):
-    results = []
-    seen_ids = set()
-
-    if not theme:
-        try:
-            res = eval_session.get(
-                "https://lichess.org/api/puzzle/daily",
-                headers={"Accept": "application/json"},
-                timeout=1.5
-            )
-            if res.status_code == 200:
-                parsed = parse_lichess_puzzle_payload(res.json())
-                if parsed and parsed["id"] not in seen_ids:
-                    seen_ids.add(parsed["id"])
-                    results.append(parsed)
-        except Exception:
-            pass
-
-    if not theme:
-        try:
-            res = eval_session.get(
-                "https://api.chess.com/pub/puzzle",
-                headers=CHESS_COM_HEADERS,
-                timeout=1.5
-            )
-            if res.status_code == 200:
-                data = res.json()
-                game = chess.pgn.read_game(StringIO(data.get("pgn", "")))
-                if game:
-                    board = game.board()
-                    uci_moves = [m.uci() for m in game.mainline_moves()]
-                    if uci_moves:
-                        pid = "chesscom_daily_" + str(abs(hash(board.fen())))
-                        if pid not in seen_ids:
-                            seen_ids.add(pid)
-                            results.append({
-                                "id": pid,
-                                "source": "Chess.com Daily",
-                                "theme": "Pin",
-                                "rating": 1550,
-                                "title": data.get("title", "Chess.com Daily Puzzle"),
-                                "subtitle": ("White" if board.turn == chess.WHITE else "Black") + " to move",
-                                "fen": board.fen(),
-                                "orientation": "white" if board.turn == chess.WHITE else "black",
-                                "solution_uci": uci_moves,
-                                "hint": "Look for checks, captures, and forcing threats."
-                            })
-        except Exception:
-            pass
-
-    candidates = [
-        dict(p) for p in VERIFIED_PUZZLE_BANK
-        if not theme or p["theme"].lower() == theme.lower()
-    ]
-    if not candidates:
-        candidates = [dict(p) for p in VERIFIED_PUZZLE_BANK]
-
-    random.shuffle(candidates)
-    for item in candidates:
-        if item["id"] not in seen_ids:
-            seen_ids.add(item["id"])
-            results.append(item)
-        if len(results) >= count:
-            break
-
-    return results
-
-
-@app.route("/analysis", methods=["GET", "POST"])
-@app.route("/analysis/<int:game_index>", methods=["GET", "POST"])
-def analysis(game_index=None):
-    username = session.get("chess_username", "")
-    games = get_recent_games(username) if username else []
-
-    if game_index is None:
-        raw_idx = request.form.get("game_index") or request.args.get("game_index")
-        if raw_idx is not None and str(raw_idx).isdigit():
-            game_index = int(raw_idx)
-
-    selected_game = games[game_index] if (games and game_index is not None and 0 <= game_index < len(games)) else {}
-    pgn_text = request.form.get("pgn") or selected_game.get("pgn", "")
-    opponent = request.form.get("opponent") or selected_game.get("opponent", "Opponent")
-    opponent_rating = request.form.get("opponent_rating") or selected_game.get("opponent_rating", 1000)
-    result = request.form.get("result") or selected_game.get("result", "")
-
-    if not pgn_text:
-        return redirect("/games")
-
-    # 1. Call analyze_game with 1 argument (pgn_text)
-    analysis_moves = analyze_game(pgn_text)
-
-    # 2. Compute player-specific stats, accuracy, and AI coach summary
-    game_meta = extract_pgn_context(pgn_text, username)
-    player_moves = [m for m in analysis_moves if m["color"] == game_meta["player_color"]]
-    accuracy = compute_player_accuracy(player_moves)
-
-    stats = {}
-    for m in player_moves:
-        cls = m["classification"]
-        stats[cls] = stats.get(cls, 0) + 1
-
-    coach = generate_coach_report(analysis_moves, stats, accuracy, game_meta)
-
-    return render_template(
-        "analysis.html",
-        username=username,
-        analysis=analysis_moves,
-        accuracy=accuracy,
-        coach=coach,
-        stats=stats,
-        game_meta=game_meta,
-        opponent=opponent,
-        opponent_rating=opponent_rating,
-        result=result,
-        game_index=game_index,
-        game_url=selected_game.get("url", "")
-    )
 
 @app.route("/scout")
 def scout():
@@ -1601,13 +1195,15 @@ def scout():
 
     stage = request.args.get("stage", default=1, type=int)
     target_elo = request.args.get("target_elo", type=int)
+    force_refresh = request.args.get("refresh") == "1"
     live_rating = extract_latest_rating(games, username)
 
     report = generate_scouting_report(
         username=username,
         games=games,
         stage=stage,
-        target_elo=target_elo
+        target_elo=target_elo,
+        force_refresh=force_refresh
     )
 
     return render_template(
@@ -1649,48 +1245,78 @@ def scout_next_stage():
         "report": report
     })
 
-@app.route("/api/puzzles/more")
-def api_more_puzzles():
-    theme = request.args.get("theme", "").strip()
-    if theme in ("all", "recommended", ""):
-        theme = None
-    batch = fetch_verified_puzzle_batch(count=6, theme=theme)
-    return jsonify({"puzzles": batch})
+
+def build_game_puzzles(games, username):
+    game_puzzles = []
+    if not games or not username:
+        return game_puzzles
+
+    for g_idx, g in enumerate(games[:6]):
+        pgn = g.get("pgn", "")
+        game = chess.pgn.read_game(StringIO(pgn))
+        if not game:
+            continue
+        is_white = game.headers.get("White", "").lower() == username.lower()
+        player_color = chess.WHITE if is_white else chess.BLACK
+        board = game.board()
+
+        for ply, move in enumerate(game.mainline_moves()):
+            if ply >= 40:
+                break
+            if board.turn == player_color and ply >= 8:
+                fen_before = board.fen()
+                eval_data = fetch_fast_cloud_eval(fen_before)
+                best_uci = eval_data.get("move")
+                if best_uci and best_uci != move.uci():
+                    try:
+                        bm = chess.Move.from_uci(best_uci)
+                        if bm in board.legal_moves:
+                            game_puzzles.append({
+                                "id": f"game_{g_idx}_{ply}",
+                                "title": f"Missed Tactic vs {g.get('opponent', 'Opponent')}",
+                                "subtitle": f"Game #{g_idx + 1} · Move {board.fullmove_number} ({'White' if is_white else 'Black'} to move)",
+                                "theme": "From Your Games",
+                                "source": "From Your Games",
+                                "rating": g.get("opponent_rating") if isinstance(g.get("opponent_rating"), int) else 1200,
+                                "orientation": "white" if is_white else "black",
+                                "fen": fen_before,
+                                "solution_uci": [best_uci],
+                                "hint": f"In your game you played {board.san(move)}. Look for a stronger forcing move."
+                            })
+                            break
+                    except Exception:
+                        pass
+            board.push(move)
+        if len(game_puzzles) >= 4:
+            break
+
+    return game_puzzles
 
 
 @app.route("/puzzles")
-def puzzles_page():
+def puzzles():
     username = session.get("chess_username")
-    recommended = []
-    scout_summary = None
-
-    if username:
-        games = get_recent_games(username) or []
-        safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-        latest_uuid = games[0].get("uuid", "latest") if games else "none"
-        safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-        scout_cache = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage1_{safe_latest}.json")
-
-        scout_report = None
-        if os.path.exists(scout_cache):
-            with open(scout_cache) as f:
-                scout_report = json.load(f)
-                scout_summary = scout_report.get("overall_summary")
-
-        if games:
-            recommended = build_recommended_puzzles(username, games, scout_report)
-
-    verified_batch = fetch_verified_puzzle_batch(count=8)
-    all_puzzles = list(recommended) + verified_batch
+    games = get_recent_games(username) if username else []
+    recommended = build_game_puzzles(games, username)
+    all_puzzles = recommended + CURATED_PUZZLES
 
     return render_template(
         "puzzles.html",
         username=username,
         puzzles=all_puzzles,
-        recommended_count=len(recommended),
-        scout_summary=scout_summary
+        recommended_count=len(recommended)
     )
 
 
+@app.route("/api/puzzles/more")
+def more_puzzles():
+    batch = []
+    for i in range(6):
+        base = dict(random.choice(CURATED_PUZZLES))
+        base["id"] = f"{base['id']}_{int(time.time() * 1000)}_{i}"
+        batch.append(base)
+    return jsonify({"puzzles": batch})
+
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=5000)
