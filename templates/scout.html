@@ -6,488 +6,474 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
-    <title>25-Game AI Coach Walkthrough - {{ username }}</title>
+    <title>Elo Roadmap & 25-Game Scout - Chessalyze</title>
     <style>
-        html, body {
-            height: 100%;
-            margin: 0;
-            overflow: hidden;
-            background: #0d0d0d;
-            color: #ffffff;
+        .elo-goal-card {
+            max-width: 1120px;
+            margin: 18px auto 0 auto;
+            background: linear-gradient(135deg, #161920, #111318);
+            border: 1px solid #2b313d;
+            border-radius: 14px;
+            padding: 20px 24px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
         }
-
-        .scout-viewport {
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            padding: 20px 32px;
-            box-sizing: border-box;
-        }
-
-        .scout-topbar {
+        .elo-top-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 1px solid #242424;
-            padding-bottom: 12px;
-            flex-shrink: 0;
-        }
-
-        .scout-step-counter {
-            color: #64dee9;
-            font-weight: 700;
-            font-size: 0.95rem;
-            letter-spacing: 0.03em;
-        }
-
-        .scout-slide-stage {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            padding: 16px 0;
-        }
-
-        /* Intro Slide */
-        .intro-card {
-            max-width: 780px;
-            width: 100%;
-            background: #151515;
-            border: 1px solid #2c2c2c;
-            border-radius: 16px;
-            padding: 36px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
-        }
-
-        .record-pill {
-            display: inline-block;
-            background: rgba(100, 222, 233, 0.14);
-            color: #64dee9;
-            border: 1px solid #64dee9;
-            border-radius: 999px;
-            padding: 5px 14px;
-            font-size: 0.85rem;
-            font-weight: 700;
+            flex-wrap: wrap;
+            gap: 14px;
             margin-bottom: 14px;
         }
-
-        .opening-list {
-            background: #1b1b1b;
-            border: 1px solid #2a2a2a;
-            border-radius: 10px;
-            padding: 16px 20px;
-            margin: 20px 0 28px 0;
-        }
-
-        .opening-list h3 {
-            margin: 0 0 10px 0;
-            font-size: 0.95rem;
-            color: #64dee9;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
-        .opening-list ul {
-            margin: 0;
-            padding-left: 18px;
-            color: #d4d4d4;
-            line-height: 1.6;
-        }
-
-        /* Step Split Screen */
-        .step-split {
-            display: grid;
-            grid-template-columns: minmax(320px, 460px) minmax(360px, 560px);
-            gap: 36px;
-            align-items: center;
-            width: 100%;
-            max-width: 1080px;
-        }
-
-        @media (max-width: 900px) {
-            html, body { overflow: auto; }
-            .scout-viewport { height: auto; min-height: 100vh; }
-            .step-split { grid-template-columns: 1fr; gap: 20px; }
-        }
-
-        .board-panel {
-            background: #151515;
-            border: 1px solid #2c2c2c;
-            border-radius: 14px;
-            padding: 16px;
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-        }
-
-        #scoutBoard {
-            width: 100%;
-        }
-
-        .board-caption {
+        .elo-controls {
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            margin-top: 12px;
-            padding-top: 10px;
-            border-top: 1px solid #262626;
-            font-size: 0.88rem;
-            color: #cbd5e1;
+            gap: 10px;
+            flex-wrap: wrap;
         }
-
-        .coaching-panel {
+        .elo-input {
+            width: 96px;
+            background: #1e232d;
+            border: 1px solid #64dee9;
+            color: #fff;
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-weight: 700;
+            font-size: 0.95rem;
+        }
+        .elo-bar-track {
+            width: 100%;
+            height: 12px;
+            background: #232834;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .elo-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #64dee9, #22c55e);
+            border-radius: 999px;
+            transition: width 0.4s ease;
+        }
+        .scout-layout {
+            display: grid;
+            grid-template-columns: minmax(340px, 460px) 1fr;
+            gap: 28px;
+            max-width: 1120px;
+            margin: 22px auto;
+            padding: 0 24px;
+            align-items: start;
+        }
+        @media (max-width: 920px) {
+            .scout-layout { grid-template-columns: 1fr; }
+        }
+        .scout-board-card, .scout-lesson-card {
             background: #151515;
             border: 1px solid #2c2c2c;
             border-radius: 14px;
-            padding: 28px;
+            padding: 20px;
             box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
         }
+        #scoutBoard { width: 100%; }
 
-        .cat-badge {
-            display: inline-block;
+        .phase-tabs {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 600px) {
+            .phase-tabs { grid-template-columns: repeat(2, 1fr); }
+        }
+        .phase-tab {
+            background: #1c1e24;
+            border: 1px solid #30343f;
+            color: #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-weight: 700;
+            font-size: 0.86rem;
+            cursor: pointer;
+            text-align: center;
+            transition: 0.15s ease;
+        }
+        .phase-tab.active {
+            background: rgba(100, 222, 233, 0.14);
+            border-color: #64dee9;
+            color: #64dee9;
+        }
+        .phase-tab.completed {
+            border-color: #22c55e;
+        }
+
+        .lesson-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
             padding: 5px 12px;
             border-radius: 999px;
             font-size: 0.8rem;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            margin-bottom: 12px;
+            font-weight: 700;
+            margin-bottom: 10px;
         }
-
-        .cat-strength {
-            background: rgba(34, 197, 94, 0.16);
+        .pill-done {
+            background: rgba(34, 197, 94, 0.18);
             color: #4ade80;
             border: 1px solid #22c55e;
         }
-
-        .cat-weakness {
-            background: rgba(249, 115, 22, 0.16);
-            color: #fb923c;
-            border: 1px solid #f97316;
+        .pill-active {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fbbf24;
+            border: 1px solid #f59e0b;
         }
 
-        .step-title {
-            font-size: 1.5rem;
-            margin: 0 0 16px 0;
-            color: #ffffff;
-            line-height: 1.25;
+        .habit-meter-box {
+            background: #1b1e24;
+            border: 1px solid #2e333e;
+            border-radius: 10px;
+            padding: 14px;
+            margin: 14px 0;
+        }
+        .habit-track {
+            width: 100%;
+            height: 9px;
+            background: #282d38;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .habit-fill {
+            height: 100%;
+            background: #64dee9;
+            border-radius: 999px;
+            transition: width 0.35s ease;
+        }
+        .habit-fill.done {
+            background: #22c55e;
         }
 
-        .coach-section {
-            margin-bottom: 18px;
-        }
-
-        .coach-section-label {
-            font-size: 0.78rem;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            color: #94a3b8;
-            font-weight: 700;
-            margin-bottom: 6px;
-        }
-
-        .coach-section p {
-            margin: 0;
-            color: #e2e8f0;
-            font-size: 1rem;
-            line-height: 1.55;
-        }
-
-        .improve-callout {
-            background: rgba(100, 222, 233, 0.08);
+        .checklist-box {
+            margin: 14px 0;
+            padding: 14px;
+            background: rgba(100, 222, 233, 0.06);
             border-left: 3px solid #64dee9;
             border-radius: 8px;
-            padding: 14px 16px;
         }
-
-        .improve-callout .coach-section-label {
-            color: #64dee9;
-        }
-
-        /* Highlight squares */
-        .sq-highlight-from {
-            box-shadow: inset 0 0 0 3px rgba(100, 222, 233, 0.65);
-        }
-
-        .sq-highlight-to-strength {
-            box-shadow: inset 0 0 0 4px #22c55e;
-            background-color: rgba(34, 197, 94, 0.25) !important;
-        }
-
-        .sq-highlight-to-weakness {
-            box-shadow: inset 0 0 0 4px #f97316;
-            background-color: rgba(249, 115, 22, 0.28) !important;
-        }
-
-        /* Bottom Controls */
-        .scout-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-top: 1px solid #242424;
-            padding-top: 14px;
-            flex-shrink: 0;
-        }
-
-        .step-dots {
-            display: flex;
-            gap: 8px;
-        }
-
-        .step-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 999px;
-            background: #2f2f2f;
-            border: none;
-            cursor: pointer;
-            padding: 0;
-            transition: all 0.2s ease;
-        }
-
-        .step-dot.active {
-            width: 28px;
-            background: #64dee9;
-        }
-
-        .nav-btn {
-            background: #1f1f1f;
-            color: #ffffff;
-            border: 1px solid #333;
-            border-radius: 8px;
-            padding: 10px 18px;
-            font-weight: 600;
-            cursor: pointer;
+        .checklist-box li {
+            margin-bottom: 6px;
+            color: #e2e8f0;
             font-size: 0.92rem;
         }
 
-        .nav-btn:hover:not(:disabled) {
-            border-color: #64dee9;
-            color: #64dee9;
+        .scout-btn {
+            background: #20232a;
+            color: #fff;
+            border: 1px solid #383e4a;
+            border-radius: 8px;
+            padding: 9px 15px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.88rem;
+            display: inline-block;
         }
-
-        .nav-btn.primary {
+        .scout-btn:hover { border-color: #64dee9; color: #64dee9; }
+        .scout-btn.primary {
             background: #64dee9;
             color: #0d0d0d;
             border-color: #64dee9;
         }
-
-        .nav-btn.primary:hover:not(:disabled) {
-            background: #8be9f2;
-            color: #0d0d0d;
-        }
-
-        .nav-btn:disabled {
-            opacity: 0.35;
-            cursor: not-allowed;
+        .sq-highlight {
+            box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.85);
         }
     </style>
 </head>
 <body>
 
     <nav>
-    <a href="/">Home</a>
-    <a href="/games">Games</a>
-    <a href="/scout">25-Game Scout</a>
-    <a href="/puzzles" class="active">Puzzles</a>
-</nav>
+        <a href="/">Home</a>
+        <a href="/games">Games</a>
+        <a href="/scout" class="active">25-Game Scout</a>
+        <a href="/puzzles">Puzzles</a>
+    </nav>
 
     <div class="page-wrapper">
-        <div class="scout-viewport">
-            <div class="scout-topbar">
-                <div style="display:flex; align-items:center; gap:10px;">
-                    <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" style="width:28px; height:28px;">
-                    <strong style="font-size:1.05rem;">25-Game AI Coach Walkthrough</strong>
-                </div>
-                <span class="scout-step-counter" id="stepCounterLabel">Overview</span>
+        <header class="top-header">
+            <div class="brand">
+                <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
+                <h1>Elo Goal Roadmap · {{ username }}</h1>
             </div>
+        </header>
 
-            <div class="scout-slide-stage">
-                <!-- Slide 0: Intro Overview -->
-                <div class="intro-card" id="introSlide">
-                    <span class="record-pill">{{ game_count }} Games Analyzed · {{ report.record_summary }}</span>
-                    <h1 style="margin:0 0 12px 0; font-size:1.85rem;">Your 25-Game Scouting Breakdown</h1>
-                    <p style="color:#d4d4d4; font-size:1.05rem; line-height:1.6; margin:0;">
-                        {{ report.overall_summary }}
-                    </p>
-
-                    {% if report.opening_notes %}
-                    <div class="opening-list">
-                        <h3>Opening Repertoire Snapshot</h3>
-                        <ul>
-                            {% for note in report.opening_notes %}
-                            <li>{{ note }}</li>
-                            {% endfor %}
-                        </ul>
+        <!-- Target Elo Goal Tracker -->
+        <div style="padding: 0 24px;">
+            <div class="elo-goal-card">
+                <div class="elo-top-row">
+                    <div>
+                        <div style="font-size:0.78rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.06em; font-weight:700;">
+                            Personal Rating Climb · {{ report.record_summary }}
+                        </div>
+                        <div style="font-size:1.3rem; font-weight:800; color:#fff; margin-top:2px;">
+                            Current Rating: <span style="color:#64dee9;" id="liveRatingText">{{ live_rating }}</span>
+                            → Goal: <span style="color:#4ade80;" id="goalRatingText">{{ report.suggested_target_elo }}</span>
+                        </div>
                     </div>
-                    {% endif %}
 
-                    <button type="button" class="nav-btn primary" id="startWalkthroughBtn" style="padding:12px 24px; font-size:1rem;">
-                        Start Step-by-Step Breakdown ▶
-                    </button>
+                    <div class="elo-controls">
+                        <label for="targetEloInput" style="font-size:0.85rem; color:#cbd5e1; font-weight:600;">Target Elo:</label>
+                        <input type="number" id="targetEloInput" class="elo-input" step="50" min="300" max="3200">
+                        <a href="/scout?refresh=1" class="scout-btn">🔄 Check New Games</a>
+                        <a href="/puzzles" class="scout-btn primary">Train Weaknesses ▶</a>
+                    </div>
                 </div>
 
-                <!-- Slides 1..N: Interactive Board + Coach Breakdown -->
-                <div class="step-split" id="stepSlide" style="display:none;">
-                    <div class="board-panel">
-                        <div id="scoutBoard"></div>
-                        <div class="board-caption">
-                            <span id="boardMatchupText">Game #1 vs Opponent</span>
-                            <span id="boardMoveBadge" style="color:#64dee9; font-weight:700;">1. e4</span>
-                        </div>
-                    </div>
+                <div class="elo-bar-track">
+                    <div class="elo-bar-fill" id="eloProgressFill"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#94a3b8; margin-top:6px;">
+                    <span id="lessonsCompletedSummary">0 / 4 Phase Lessons Completed</span>
+                    <span id="eloRemainingLabel">Calculating...</span>
+                </div>
+            </div>
+        </div>
 
-                    <div class="coaching-panel">
-                        <span class="cat-badge cat-strength" id="stepCategoryBadge">Strength</span>
-                        <h2 class="step-title" id="stepTitle">Title</h2>
-
-                        <div class="coach-section">
-                            <div class="coach-section-label" id="whyLabel">Why This Worked</div>
-                            <p id="stepWhyText"></p>
-                        </div>
-
-                        <div class="coach-section improve-callout">
-                            <div class="coach-section-label">How To Improve</div>
-                            <p id="stepImproveText"></p>
-                        </div>
-                    </div>
+        <div class="scout-layout">
+            <!-- Left: Interactive Lesson Board -->
+            <div class="scout-board-card">
+                <div id="scoutBoard"></div>
+                <div style="margin-top:12px; font-size:0.86rem; color:#94a3b8; text-align:center;" id="boardCaption">
+                    Position from your recent games
                 </div>
             </div>
 
-            <div class="scout-footer">
-                <button type="button" class="nav-btn" id="prevStepBtn" disabled>◀ Previous</button>
-                <div class="step-dots" id="stepDotsContainer"></div>
-                <button type="button" class="nav-btn primary" id="nextStepBtn">Start Breakdown ▶</button>
+            <!-- Right: Phase Curriculum (Opening, Middlegame, Endgame, Tactics) -->
+            <div class="scout-lesson-card">
+                <div class="phase-tabs" id="phaseTabs"></div>
+
+                <div id="lessonContainer">
+                    <span class="lesson-status-pill pill-active" id="lessonStatusPill">In Progress</span>
+                    <h2 id="lessonTitle" style="margin:4px 0 6px 0; color:#fff;">Loading curriculum...</h2>
+                    <p id="lessonMeta" style="margin:0 0 12px 0; color:#94a3b8; font-size:0.9rem;"></p>
+
+                    <p id="lessonExplanation" style="color:#e2e8f0; line-height:1.55; font-size:0.96rem;"></p>
+
+                    <div class="habit-meter-box">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <strong style="color:#fff; font-size:0.9rem;" id="habitGoalText">Habit Goal</strong>
+                            <span style="font-size:0.84rem; font-weight:700; color:#64dee9;" id="habitCountText">0 / 6 games</span>
+                        </div>
+                        <div class="habit-track">
+                            <div class="habit-fill" id="habitFillBar"></div>
+                        </div>
+                    </div>
+
+                    <div class="checklist-box">
+                        <div style="font-weight:700; color:#64dee9; font-size:0.86rem; margin-bottom:8px; text-transform:uppercase;">
+                            Action Plan Checklist
+                        </div>
+                        <ul id="actionChecklist" style="margin:0; padding-left:18px;"></ul>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
+                        <span style="font-size:0.85rem; color:#4ade80; font-weight:600;" id="eloImpactText"></span>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" class="scout-btn" id="toggleCompleteBtn">✓ Mark Habit Practiced</button>
+                            <button type="button" class="scout-btn primary" id="nextLessonBtn">Next Phase ▶</button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
-    <script id="scout-report-data" type="application/json">{{ report | tojson }}</script>
+    <script id="scout-data" type="application/json">{{ report | tojson }}</script>
+    <script id="scout-meta" type="application/json">{"username": "{{ username }}", "liveRating": {{ live_rating }}}</script>
+
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script>
+        if (typeof Chess === "undefined") {
+            document.write('<script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"><\/script>');
+        }
+    </script>
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
-        const reportEl = document.getElementById("scout-report-data");
-        const report = reportEl ? JSON.parse(reportEl.textContent || "{}") : { steps: [] };
-        const steps = Array.isArray(report.steps) ? report.steps : [];
+        const report = JSON.parse(document.getElementById("scout-data").textContent || "{}");
+        const meta = JSON.parse(document.getElementById("scout-meta").textContent || '{"username":"player","liveRating":1000}');
+        const lessons = report.lessons || [];
 
-        // slideIndex: -1 = Intro Overview, 0..steps.length-1 = Board Steps
-        let slideIndex = -1;
+        const userKey = "chessalyze_elo_plan_" + meta.username.toLowerCase();
+        let savedState = {};
+        try {
+            savedState = JSON.parse(localStorage.getItem(userKey) || "{}");
+        } catch (e) {}
+
+        const startRating = savedState.startRating || report.current_rating || meta.liveRating;
+        let targetRating = savedState.targetRating || report.suggested_target_elo || (meta.liveRating + 100);
+        let manualCompleted = new Set(savedState.manualCompleted || []);
+
+        function saveState() {
+            try {
+                localStorage.setItem(userKey, JSON.stringify({
+                    startRating: startRating,
+                    targetRating: targetRating,
+                    manualCompleted: Array.from(manualCompleted)
+                }));
+            } catch (e) {}
+        }
+
+        function isLessonCompleted(lesson, idx) {
+            const autoDone = lesson.habit_progress && lesson.habit_progress.completed;
+            return Boolean(autoDone || manualCompleted.has(idx));
+        }
+
+        function updateEloHeader() {
+            const current = meta.liveRating;
+            document.getElementById("liveRatingText").textContent = current;
+            document.getElementById("goalRatingText").textContent = targetRating;
+            document.getElementById("targetEloInput").value = targetRating;
+
+            const span = Math.max(50, targetRating - startRating);
+            const gained = Math.max(0, current - startRating);
+            const pct = current >= targetRating ? 100 : Math.min(95, Math.round((gained / span) * 100));
+
+            document.getElementById("eloProgressFill").style.width = pct + "%";
+            document.getElementById("eloRemainingLabel").textContent = current >= targetRating
+                ? "🎉 Goal Reached! Raise your target Elo to keep climbing."
+                : `${targetRating - current} Elo points to reach ${targetRating}`;
+
+            const doneCount = lessons.filter((l, i) => isLessonCompleted(l, i)).length;
+            document.getElementById("lessonsCompletedSummary").textContent =
+                `${doneCount} / ${lessons.length} Phase Lessons Completed`;
+        }
+
+        let currentLessonIdx = 0;
         let board = null;
 
-        const introSlide = document.getElementById("introSlide");
-        const stepSlide = document.getElementById("stepSlide");
-        const stepCounterLabel = document.getElementById("stepCounterLabel");
-        const prevBtn = document.getElementById("prevStepBtn");
-        const nextBtn = document.getElementById("nextStepBtn");
-        const dotsContainer = document.getElementById("stepDotsContainer");
+        function renderTabs() {
+            const tabsEl = document.getElementById("phaseTabs");
+            tabsEl.innerHTML = "";
+            const icons = { "Opening": "♟️", "Middlegame": "⚔️", "Endgame": "👑", "Tactics": "⚡" };
 
-        function buildDots() {
-            dotsContainer.innerHTML = "";
-            for (let i = -1; i < steps.length; i++) {
-                const dot = document.createElement("button");
-                dot.type = "button";
-                dot.className = "step-dot" + (i === slideIndex ? " active" : "");
-                dot.title = i === -1 ? "Overview" : `Step ${i + 1}`;
-                dot.addEventListener("click", () => goToSlide(i));
-                dotsContainer.appendChild(dot);
-            }
+            lessons.forEach((lesson, idx) => {
+                const done = isLessonCompleted(lesson, idx);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "phase-tab" + (idx === currentLessonIdx ? " active" : "") + (done ? " completed" : "");
+                const icon = done ? "✅" : (icons[lesson.phase] || "📘");
+                btn.textContent = `${icon} ${lesson.phase}`;
+                btn.addEventListener("click", () => selectLesson(idx));
+                tabsEl.appendChild(btn);
+            });
         }
 
-        function highlightSquares(fromSq, toSq, isStrength) {
-            document.querySelectorAll("#scoutBoard [class*='square-']").forEach(sq => {
-                sq.classList.remove("sq-highlight-from", "sq-highlight-to-strength", "sq-highlight-to-weakness");
-            });
+        function highlightSquares(fromSq, toSq) {
+            document.querySelectorAll("#scoutBoard [class*='square-']").forEach(sq => sq.classList.remove("sq-highlight"));
             if (fromSq) {
-                const fEl = document.querySelector(`#scoutBoard .square-${fromSq}`);
-                if (fEl) fEl.classList.add("sq-highlight-from");
+                const f = document.querySelector(`#scoutBoard .square-${fromSq}`);
+                if (f) f.classList.add("sq-highlight");
             }
             if (toSq) {
-                const tEl = document.querySelector(`#scoutBoard .square-${toSq}`);
-                if (tEl) tEl.classList.add(isStrength ? "sq-highlight-to-strength" : "sq-highlight-to-weakness");
+                const t = document.querySelector(`#scoutBoard .square-${toSq}`);
+                if (t) t.classList.add("sq-highlight");
             }
         }
 
-        function goToSlide(idx) {
-            slideIndex = idx;
-            buildDots();
+        function selectLesson(idx) {
+            if (!lessons.length) return;
+            currentLessonIdx = idx;
+            const lesson = lessons[idx];
+            const done = isLessonCompleted(lesson, idx);
 
-            prevBtn.disabled = slideIndex <= -1;
+            renderTabs();
+            updateEloHeader();
 
-            if (slideIndex === -1) {
-                introSlide.style.display = "block";
-                stepSlide.style.display = "none";
-                stepCounterLabel.textContent = "Overview";
-                nextBtn.textContent = steps.length > 0 ? "Start Breakdown ▶" : "Done";
-                nextBtn.disabled = steps.length === 0;
-                return;
+            const pill = document.getElementById("lessonStatusPill");
+            if (done) {
+                pill.className = "lesson-status-pill pill-done";
+                pill.textContent = "✅ Habit Verified · Lesson Completed";
+            } else {
+                pill.className = "lesson-status-pill pill-active";
+                pill.textContent = "🎯 Active Habit Goal";
             }
 
-            const step = steps[slideIndex];
-            if (!step) return;
+            document.getElementById("lessonTitle").textContent = `${lesson.phase}: ${lesson.title}`;
+            document.getElementById("lessonMeta").textContent =
+                `Example from Game #${lesson.game_number} vs ${lesson.opponent} · Move ${lesson.move_number} (${lesson.color} played ${lesson.move_san})`;
+            document.getElementById("lessonExplanation").textContent = lesson.lesson_explanation;
 
-            introSlide.style.display = "none";
-            stepSlide.style.display = "grid";
-            stepCounterLabel.textContent = `Step ${slideIndex + 1} of ${steps.length}`;
+            const hp = lesson.habit_progress || { count: 0, total: 10, target: 6, completed: false };
+            const effectiveCount = done ? Math.max(hp.count, hp.target) : hp.count;
+            const habitPct = Math.min(100, Math.round((effectiveCount / Math.max(1, hp.target)) * 100));
 
-            const isStrength = (step.category || "").toLowerCase() === "strength";
-            const badge = document.getElementById("stepCategoryBadge");
-            badge.textContent = isStrength ? "★ Strength" : "▲ Area to Improve";
-            badge.className = "cat-badge " + (isStrength ? "cat-strength" : "cat-weakness");
+            document.getElementById("habitGoalText").textContent = lesson.habit_goal;
+            document.getElementById("habitCountText").textContent = `${effectiveCount} / ${hp.target} recent games`;
+            const fillEl = document.getElementById("habitFillBar");
+            fillEl.style.width = habitPct + "%";
+            fillEl.className = "habit-fill" + (done ? " done" : "");
 
-            document.getElementById("stepTitle").textContent = step.title || "";
-            document.getElementById("whyLabel").textContent = isStrength ? "Why This Was A Strength" : "Why This Hurt Your Position";
-            document.getElementById("stepWhyText").textContent = step.why_it_matters || "";
-            document.getElementById("stepImproveText").textContent = step.how_to_improve || "";
+            const listEl = document.getElementById("actionChecklist");
+            listEl.innerHTML = "";
+            (lesson.action_checklist || []).forEach(item => {
+                const li = document.createElement("li");
+                li.textContent = item;
+                listEl.appendChild(li);
+            });
 
-            const movePrefix = step.color === "Black" ? `${step.move_number}... ` : `${step.move_number}. `;
-            document.getElementById("boardMatchupText").textContent =
-                `Game #${step.game_number} vs ${step.opponent} (${step.result})`;
-            document.getElementById("boardMoveBadge").textContent = `${movePrefix}${step.move_san}`;
+            document.getElementById("eloImpactText").textContent = lesson.elo_impact || "+25–40 Elo Impact";
+            document.getElementById("toggleCompleteBtn").textContent = done ? "↺ Reset Status" : "✓ Mark Habit Practiced";
+            document.getElementById("boardCaption").textContent =
+                `Game #${lesson.game_number} vs ${lesson.opponent} — Move ${lesson.move_number}: ${lesson.move_san}`;
 
+            const fen = lesson.fen || "start";
             if (!board) {
                 board = Chessboard("scoutBoard", {
-                    position: step.fen || "start",
-                    orientation: step.orientation || "white",
+                    position: fen,
+                    orientation: lesson.orientation || "white",
+                    draggable: false,
                     pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
                 });
                 window.addEventListener("resize", () => board && board.resize());
             } else {
-                board.orientation(step.orientation || "white");
-                board.position(step.fen || "start", false);
+                board.orientation(lesson.orientation || "white");
+                board.position(fen, false);
                 board.resize();
             }
-
-            highlightSquares(step.from, step.to, isStrength);
-
-            if (slideIndex >= steps.length - 1) {
-                nextBtn.textContent = "Back to Games ✓";
-                nextBtn.onclick = () => { window.location.href = "/games"; };
-            } else {
-                nextBtn.textContent = "Next Step ▶";
-                nextBtn.onclick = () => goToSlide(slideIndex + 1);
-            }
+            highlightSquares(lesson.from, lesson.to);
         }
 
-        document.getElementById("startWalkthroughBtn").addEventListener("click", () => {
-            if (steps.length > 0) goToSlide(0);
-        });
-
-        prevBtn.addEventListener("click", () => {
-            if (slideIndex > -1) goToSlide(slideIndex - 1);
-        });
-
-        document.addEventListener("keydown", (e) => {
-            if (e.key === "ArrowLeft" && slideIndex > -1) {
-                e.preventDefault();
-                goToSlide(slideIndex - 1);
-            } else if (e.key === "ArrowRight" && slideIndex < steps.length - 1) {
-                e.preventDefault();
-                goToSlide(slideIndex + 1);
+        document.getElementById("targetEloInput").addEventListener("change", (e) => {
+            const val = parseInt(e.target.value, 10);
+            if (val && val >= 300 && val <= 3200) {
+                targetRating = val;
+                saveState();
+                updateEloHeader();
             }
         });
 
-        goToSlide(-1);
+        document.getElementById("toggleCompleteBtn").addEventListener("click", () => {
+            if (manualCompleted.has(currentLessonIdx)) {
+                manualCompleted.delete(currentLessonIdx);
+            } else {
+                manualCompleted.add(currentLessonIdx);
+            }
+            saveState();
+            selectLesson(currentLessonIdx);
+        });
+
+        document.getElementById("nextLessonBtn").addEventListener("click", () => {
+            if (lessons.length) {
+                selectLesson((currentLessonIdx + 1) % lessons.length);
+            }
+        });
+
+        updateEloHeader();
+        if (lessons.length > 0) {
+            selectLesson(0);
+        } else {
+            document.getElementById("lessonTitle").textContent = report.overall_summary || "No lessons generated yet.";
+        }
     </script>
 </body>
 </html>
