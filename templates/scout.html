@@ -6,34 +6,13 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Interactive Elo Path - Chessalyze</title>
     <style>
-        .ui-icon {
-            width: 16px;
-            height: 16px;
-            vertical-align: middle;
-            flex-shrink: 0;
-            display: inline-block;
-        }
-        .ui-icon-sm {
-            width: 13px;
-            height: 13px;
-            vertical-align: middle;
-            flex-shrink: 0;
-            display: inline-block;
-        }
-        .ui-icon-lg {
-            width: 22px;
-            height: 22px;
-            vertical-align: middle;
-            flex-shrink: 0;
-            display: inline-block;
-        }
-        .inline-flex-row {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-        }
+        .ui-icon { width: 16px; height: 16px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
+        .ui-icon-sm { width: 13px; height: 13px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
+        .ui-icon-lg { width: 22px; height: 22px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
+        .inline-flex-row { display: inline-flex; align-items: center; gap: 7px; }
 
         .elo-goal-card {
             max-width: 1180px;
@@ -44,20 +23,8 @@
             padding: 18px 22px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
         }
-        .elo-top-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 14px;
-            margin-bottom: 12px;
-        }
-        .elo-controls {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
+        .elo-top-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; }
+        .elo-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .stat-chip {
             background: #1d212b;
             border: 1px solid #303644;
@@ -80,20 +47,8 @@
             font-weight: 700;
             font-size: 0.92rem;
         }
-        .elo-bar-track {
-            width: 100%;
-            height: 11px;
-            background: #232834;
-            border-radius: 999px;
-            overflow: hidden;
-        }
-        .elo-bar-fill {
-            height: 100%;
-            width: 0%;
-            background: linear-gradient(90deg, #64dee9, #22c55e);
-            border-radius: 999px;
-            transition: width 0.4s ease;
-        }
+        .elo-bar-track { width: 100%; height: 11px; background: #232834; border-radius: 999px; overflow: hidden; }
+        .elo-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #64dee9, #22c55e); border-radius: 999px; transition: width 0.4s ease; }
 
         .stage-next-banner {
             display: none;
@@ -118,9 +73,7 @@
             padding: 0 20px;
             align-items: start;
         }
-        @media (max-width: 1060px) {
-            .scout-layout { grid-template-columns: 1fr; }
-        }
+        @media (max-width: 1060px) { .scout-layout { grid-template-columns: 1fr; } }
         .scout-card {
             background: #151820;
             border: 1px solid #2a2f3b;
@@ -129,16 +82,7 @@
             box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
         }
 
-        /* Winding Duolingo / Chess.com Path */
-        .path-scroll {
-            max-height: 580px;
-            overflow-y: auto;
-            padding: 6px 4px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 10px;
-        }
+        .path-scroll { max-height: 580px; overflow-y: auto; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
         .level-divider {
             width: 100%;
             background: linear-gradient(90deg, rgba(100, 222, 233, 0.14), rgba(168, 85, 247, 0.14));
@@ -155,12 +99,7 @@
             text-transform: uppercase;
             letter-spacing: 0.04em;
         }
-        .path-node-wrap {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            width: 100%;
-        }
+        .path-node-wrap { display: flex; flex-direction: column; align-items: center; width: 100%; }
         .path-node-btn {
             width: 66px;
             height: 66px;
@@ -177,40 +116,16 @@
             transition: transform 0.12s ease;
         }
         .path-node-btn:hover { transform: translateY(-2px); }
-        .path-node-btn.solved {
-            background: #166534;
-            border-color: #22c55e;
-            box-shadow: 0 6px 0 #14532d;
-        }
-        .path-node-btn.current {
-            background: #0e7490;
-            border-color: #64dee9;
-            box-shadow: 0 6px 0 #155e75, 0 0 0 6px rgba(100, 222, 233, 0.18);
-        }
-        .path-node-btn.locked {
-            background: #181b22;
-            border-color: #2a2f3b;
-            color: #64748b;
-            box-shadow: 0 5px 0 #0f1116;
-        }
-        .path-node-label {
-            font-size: 0.76rem;
-            font-weight: 700;
-            color: #cbd5e1;
-            margin-top: 6px;
-            text-align: center;
-            max-width: 185px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
+        .path-node-btn.solved { background: #166534; border-color: #22c55e; box-shadow: 0 6px 0 #14532d; }
+        .path-node-btn.current { background: #0e7490; border-color: #64dee9; box-shadow: 0 6px 0 #155e75, 0 0 0 6px rgba(100, 222, 233, 0.18); }
+        .path-node-btn.locked { background: #181b22; border-color: #2a2f3b; color: #64748b; box-shadow: 0 5px 0 #0f1116; }
+        .path-node-label { font-size: 0.76rem; font-weight: 700; color: #cbd5e1; margin-top: 6px; text-align: center; max-width: 185px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .offset-left { transform: translateX(-30px); }
         .offset-center { transform: translateX(0px); }
         .offset-right { transform: translateX(30px); }
 
         #scoutBoard { width: 100%; }
 
-        /* Interactive Drill Feedback Banner */
         .drill-feedback-box {
             margin-top: 12px;
             padding: 11px 14px;
@@ -224,113 +139,25 @@
             align-items: center;
             gap: 8px;
         }
-        .drill-feedback-box.success {
-            background: rgba(34, 197, 94, 0.16);
-            border-color: #22c55e;
-            color: #86efac;
-        }
-        .drill-feedback-box.error {
-            background: rgba(239, 68, 68, 0.16);
-            border-color: #ef4444;
-            color: #fca5a5;
-        }
-        .drill-controls-row {
-            display: flex;
-            justify-content: center;
-            gap: 8px;
-            margin-top: 10px;
-            flex-wrap: wrap;
-        }
+        .drill-feedback-box.success { background: rgba(34, 197, 94, 0.16); border-color: #22c55e; color: #86efac; }
+        .drill-feedback-box.error { background: rgba(239, 68, 68, 0.16); border-color: #ef4444; color: #fca5a5; }
+        .drill-controls-row { display: flex; justify-content: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 
-        .lesson-status-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            padding: 5px 12px;
-            border-radius: 999px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            margin-bottom: 10px;
-        }
-        .pill-done {
-            background: rgba(34, 197, 94, 0.18);
-            color: #4ade80;
-            border: 1px solid #22c55e;
-        }
-        .pill-active {
-            background: rgba(245, 158, 11, 0.16);
-            color: #fbbf24;
-            border: 1px solid #f59e0b;
-        }
-        .pill-locked {
-            background: rgba(148, 163, 184, 0.15);
-            color: #94a3b8;
-            border: 1px solid #475569;
-        }
+        .lesson-status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; margin-bottom: 10px; }
+        .pill-done { background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid #22c55e; }
+        .pill-active { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid #f59e0b; }
+        .pill-locked { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid #475569; }
 
-        .core-rule-callout {
-            background: rgba(168, 85, 247, 0.12);
-            border: 1px solid rgba(168, 85, 247, 0.45);
-            border-radius: 10px;
-            padding: 12px 14px;
-            margin: 12px 0;
-            color: #e9d5ff;
-            font-size: 0.92rem;
-        }
+        .core-rule-callout { background: rgba(168, 85, 247, 0.12); border: 1px solid rgba(168, 85, 247, 0.45); border-radius: 10px; padding: 12px 14px; margin: 12px 0; color: #e9d5ff; font-size: 0.92rem; }
+        .habit-meter-box { background: #1b1e24; border: 1px solid #2e333e; border-radius: 10px; padding: 14px; margin: 14px 0; }
+        .habit-track { width: 100%; height: 9px; background: #282d38; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+        .habit-fill { height: 100%; width: 0%; background: #64dee9; border-radius: 999px; transition: width 0.35s ease; }
+        .habit-fill.done { background: #22c55e; }
 
-        .habit-meter-box {
-            background: #1b1e24;
-            border: 1px solid #2e333e;
-            border-radius: 10px;
-            padding: 14px;
-            margin: 14px 0;
-        }
-        .habit-track {
-            width: 100%;
-            height: 9px;
-            background: #282d38;
-            border-radius: 999px;
-            overflow: hidden;
-            margin-top: 8px;
-        }
-        .habit-fill {
-            height: 100%;
-            width: 0%;
-            background: #64dee9;
-            border-radius: 999px;
-            transition: width 0.35s ease;
-        }
-        .habit-fill.done {
-            background: #22c55e;
-        }
-
-        .checklist-box {
-            margin: 14px 0;
-            padding: 14px;
-            background: rgba(100, 222, 233, 0.06);
-            border-left: 3px solid #64dee9;
-            border-radius: 8px;
-        }
-        .checklist-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 9px;
-            margin-bottom: 8px;
-            color: #e2e8f0;
-            font-size: 0.9rem;
-            cursor: pointer;
-        }
-        .checklist-item input[type="checkbox"] {
-            margin-top: 3px;
-            accent-color: #22c55e;
-            width: 15px;
-            height: 15px;
-            cursor: pointer;
-        }
-        .checklist-item.checked span {
-            text-decoration: line-through;
-            color: #94a3b8;
-        }
+        .checklist-box { margin: 14px 0; padding: 14px; background: rgba(100, 222, 233, 0.06); border-left: 3px solid #64dee9; border-radius: 8px; }
+        .checklist-item { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 8px; color: #e2e8f0; font-size: 0.9rem; cursor: pointer; }
+        .checklist-item input[type="checkbox"] { margin-top: 3px; accent-color: #22c55e; width: 15px; height: 15px; cursor: pointer; }
+        .checklist-item.checked span { text-decoration: line-through; color: #94a3b8; }
 
         .scout-btn {
             background: #20232a;
@@ -347,29 +174,13 @@
             gap: 6px;
         }
         .scout-btn:hover { border-color: #64dee9; color: #64dee9; }
-        .scout-btn.primary {
-            background: #64dee9;
-            color: #0d0d0d;
-            border-color: #64dee9;
-            font-weight: 700;
-        }
+        .scout-btn.primary { background: #64dee9; color: #0d0d0d; border-color: #64dee9; font-weight: 700; }
         .scout-btn.primary:hover { color: #0d0d0d; opacity: 0.92; }
-        .scout-btn.success {
-            background: #22c55e;
-            color: #052e16;
-            border-color: #22c55e;
-            font-weight: 800;
-        }
+        .scout-btn.success { background: #22c55e; color: #052e16; border-color: #22c55e; font-weight: 800; }
         .scout-btn.success:hover { color: #052e16; opacity: 0.92; }
-        .sq-highlight {
-            box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.9);
-        }
-        .sq-hint {
-            box-shadow: inset 0 0 0 999px rgba(250, 204, 21, 0.35);
-        }
-        .sq-wrong {
-            box-shadow: inset 0 0 0 999px rgba(239, 68, 68, 0.38);
-        }
+        .sq-highlight { box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.9); }
+        .sq-hint { box-shadow: inset 0 0 0 999px rgba(250, 204, 21, 0.35); }
+        .sq-wrong { box-shadow: inset 0 0 0 999px rgba(239, 68, 68, 0.38); }
     </style>
 </head>
 <body>
@@ -381,6 +192,32 @@
         <a href="/games">Games</a>
         <a href="/scout" class="active">25-Game Scout</a>
         <a href="/puzzles">Puzzles</a>
+
+        <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+            {% if session.get('user') %}
+                <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
+                     style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
+                    {{ session['user'].get('name', 'Signed In') }}
+                </span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
+                    Sign Out
+                </a>
+            {% elif google_client_id %}
+                <div id="g_id_onload"
+                     data-client_id="{{ google_client_id }}"
+                     data-callback="handleGoogleCredential"
+                     data-auto_prompt="false">
+                </div>
+                <div class="g_id_signin"
+                     data-type="standard"
+                     data-size="medium"
+                     data-theme="filled_black"
+                     data-text="signin_with"
+                     data-shape="pill">
+                </div>
+            {% endif %}
+        </div>
     </nav>
 
     <div class="page-wrapper">
@@ -391,7 +228,6 @@
             </div>
         </header>
 
-        <!-- Target Elo & XP Goal Tracker -->
         <div style="padding: 0 20px;">
             <div class="elo-goal-card">
                 <div class="elo-top-row">
@@ -432,7 +268,6 @@
                 </div>
             </div>
 
-            <!-- Auto-Appears When All 4 Drills in Current Stage Are Completed -->
             <div class="stage-next-banner" id="nextStageBanner">
                 <div>
                     <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline" class="inline-flex-row">
@@ -451,7 +286,6 @@
         </div>
 
         <div class="scout-layout">
-            <!-- Left: Duolingo / Chess.com Winding Path -->
             <div class="scout-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <strong style="color:#fff; font-size:0.98rem;">Elo Path</strong>
@@ -460,7 +294,6 @@
                 <div class="path-scroll" id="scoutPathContainer"></div>
             </div>
 
-            <!-- Middle: Interactive Playable Lesson Drill Board -->
             <div class="scout-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <span style="font-size:0.8rem; font-weight:800; color:#64dee9; text-transform:uppercase;" id="drillModeTag">
@@ -492,7 +325,6 @@
                 </div>
             </div>
 
-            <!-- Right: Lesson Explanation, Habit Goal & Checklist -->
             <div class="scout-card">
                 <div id="lessonContainer">
                     <span class="lesson-status-pill pill-active" id="lessonStatusPill">
@@ -508,7 +340,6 @@
 
                     <p id="lessonExplanation" style="color:#e2e8f0; line-height:1.58; font-size:0.95rem;"></p>
 
-                    <!-- Habit Goal Meter (starts strictly at 0 / target) -->
                     <div class="habit-meter-box">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                             <strong style="color:#fff; font-size:0.9rem;" id="habitGoalText">Habit Goal</strong>
@@ -564,6 +395,25 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
+        async function handleGoogleCredential(response) {
+            try {
+                const res = await fetch("/auth/google", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ credential: response.credential })
+                });
+                const data = await res.json();
+                if (data.status === "ok") {
+                    if (data.progress) {
+                        Object.entries(data.progress).forEach(([k, v]) => {
+                            try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
+                        });
+                    }
+                    window.location.reload();
+                }
+            } catch (err) {}
+        }
+
         let report = JSON.parse(document.getElementById("scout-data").textContent || "{}");
         const meta = JSON.parse(document.getElementById("scout-meta").textContent || '{"username":"player","liveRating":1000,"stage":1}');
 
@@ -612,9 +462,7 @@
         }
 
         function setHabitReps(idx, val) {
-            if (!habitRepsByStage[String(currentStage)]) {
-                habitRepsByStage[String(currentStage)] = {};
-            }
+            if (!habitRepsByStage[String(currentStage)]) habitRepsByStage[String(currentStage)] = {};
             habitRepsByStage[String(currentStage)][String(idx)] = val;
         }
 
@@ -624,24 +472,28 @@
         }
 
         function setCheckedItemsSet(idx, setObj) {
-            if (!checklistByStage[String(currentStage)]) {
-                checklistByStage[String(currentStage)] = {};
-            }
+            if (!checklistByStage[String(currentStage)]) checklistByStage[String(currentStage)] = {};
             checklistByStage[String(currentStage)][String(idx)] = Array.from(setObj);
         }
 
         function saveState(stageSet) {
             completedByStage[String(currentStage)] = Array.from(stageSet);
+            const payload = {
+                startRating: startRating,
+                targetRating: targetRating,
+                scoutXp: scoutXp,
+                completedByStage: completedByStage,
+                habitRepsByStage: habitRepsByStage,
+                checklistByStage: checklistByStage,
+                completedTitles: Array.from(completedTitles)
+            };
             try {
-                localStorage.setItem(userKey, JSON.stringify({
-                    startRating: startRating,
-                    targetRating: targetRating,
-                    scoutXp: scoutXp,
-                    completedByStage: completedByStage,
-                    habitRepsByStage: habitRepsByStage,
-                    checklistByStage: checklistByStage,
-                    completedTitles: Array.from(completedTitles)
-                }));
+                localStorage.setItem(userKey, JSON.stringify(payload));
+                fetch("/api/account/progress", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ progress: { [userKey]: payload } })
+                }).catch(() => {});
             } catch (e) {}
         }
 
@@ -723,7 +575,6 @@
             document.getElementById("togglePlayedBtn").textContent = "Show Game Move";
             document.getElementById("drillModeTag").textContent = "Interactive Coach Drill";
 
-            // Start right BEFORE the critical move so the user can play the improvement!
             const startFen = lesson.before_fen || lesson.fen || "start";
             drillGame = new Chess(startFen);
 
@@ -764,11 +615,9 @@
             const move = drillGame.move({ from: source, to: target, promotion: "q" });
             if (move === null) return "snapback";
 
-            const playedUci = source + target + (move.promotion || "");
             const targetBestUci = lesson.best_uci || "";
             const originalBadUci = lesson.played_uci || "";
 
-            // Check if user played the same mistake from their game
             if (originalBadUci && originalBadUci !== targetBestUci && originalBadUci.startsWith(source + target)) {
                 drillGame.undo();
                 clearBoardHighlights();
@@ -777,7 +626,6 @@
                 return "snapback";
             }
 
-            // Check if user found the best move (or checkmate!)
             const isBestMatch = !targetBestUci || targetBestUci.startsWith(source + target) || drillGame.in_checkmate();
             if (!isBestMatch) {
                 drillGame.undo();
@@ -787,7 +635,6 @@
                 return "snapback";
             }
 
-            // Success! Mark drill & lesson complete and award +50 XP
             clearBoardHighlights();
             highlightSquare(source, "sq-highlight");
             highlightSquare(target, "sq-highlight");
@@ -862,13 +709,9 @@
                     + (isCurrent ? " current" : "")
                     + (!unlocked && !done ? " locked" : "");
 
-                if (done) {
-                    btn.innerHTML = SVG.checkLg;
-                } else if (!unlocked) {
-                    btn.innerHTML = SVG.lock;
-                } else {
-                    btn.innerHTML = SVG.starLg;
-                }
+                if (done) btn.innerHTML = SVG.checkLg;
+                else if (!unlocked) btn.innerHTML = SVG.lock;
+                else btn.innerHTML = SVG.starLg;
 
                 btn.addEventListener("click", () => selectLesson(idx));
 
@@ -941,7 +784,6 @@
             initInteractiveDrillBoard(lesson);
         }
 
-        // Drill Controls: Hint, Reset, Show Best Move, and Toggle Game Move
         document.getElementById("drillHintBtn").addEventListener("click", () => {
             const lesson = lessons[currentLessonIdx];
             if (!lesson || !lesson.best_uci) return;
@@ -1038,9 +880,7 @@
         });
 
         document.getElementById("nextLessonBtn").addEventListener("click", () => {
-            if (lessons.length) {
-                selectLesson((currentLessonIdx + 1) % lessons.length);
-            }
+            if (lessons.length) selectLesson((currentLessonIdx + 1) % lessons.length);
         });
 
         document.getElementById("generateNextStageBtn").addEventListener("click", async () => {
