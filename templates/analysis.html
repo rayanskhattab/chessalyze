@@ -115,6 +115,30 @@
             color: #64dee9;
         }
 
+        /* Evaluation Graph Box */
+        .eval-graph-card {
+            margin-top: 14px;
+            background: #10131a;
+            border: 1px solid #29303d;
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .eval-graph-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin-bottom: 6px;
+        }
+        #evalChartCanvas {
+            width: 100%;
+            height: 112px;
+            display: block;
+            cursor: pointer;
+            border-radius: 6px;
+        }
+
         /* Classification Pills */
         .cls-badge {
             padding: 2px 8px;
@@ -151,7 +175,7 @@
         }
 
         .move-list-scroll {
-            max-height: 310px;
+            max-height: 280px;
             overflow-y: auto;
             border: 1px solid #262b36;
             border-radius: 10px;
@@ -281,7 +305,7 @@
                 </div>
             </div>
 
-            <!-- Right: Coach Summary, Move Classifications & Colored Move Tiles -->
+            <!-- Right: Coach Summary, Eval Graph, Move Classifications & Colored Move Tiles -->
             <div class="panel-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <div>
@@ -300,6 +324,15 @@
                 {% if coach and coach.summary %}
                 <p style="color:#e2e8f0; line-height:1.55; margin:10px 0 0 0; font-size:0.92rem;">{{ coach.summary }}</p>
                 {% endif %}
+
+                <!-- Interactive Evaluation Graph -->
+                <div class="eval-graph-card">
+                    <div class="eval-graph-header">
+                        <strong style="color:#e2e8f0;">Evaluation Swing Graph</strong>
+                        <span id="evalGraphReadout">Click graph to jump to any move</span>
+                    </div>
+                    <canvas id="evalChartCanvas"></canvas>
+                </div>
 
                 <!-- Classification Breakdown Pills -->
                 <div class="stats-bar">
@@ -379,6 +412,15 @@
             Blunder: "??"
         };
 
+        const DOT_COLORS = {
+            Best: "#22c55e",
+            Excellent: "#34d399",
+            Good: "#64dee9",
+            Inaccuracy: "#facc15",
+            Mistake: "#fb923c",
+            Blunder: "#ef4444"
+        };
+
         let cur = 0;
         const board = Chessboard("analysisBoard", {
             position: moves.length ? moves[0].fen : "start",
@@ -386,13 +428,122 @@
             draggable: false,
             pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
         });
+
+        /* Interactive Evaluation Graph Renderer */
+        const evalCanvas = document.getElementById("evalChartCanvas");
+        function drawEvalChart() {
+            if (!evalCanvas || !moves.length) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = evalCanvas.getBoundingClientRect();
+            const w = Math.max(260, Math.floor(rect.width));
+            const h = 112;
+            evalCanvas.width = w * dpr;
+            evalCanvas.height = h * dpr;
+
+            const ctx = evalCanvas.getContext("2d");
+            ctx.scale(dpr, dpr);
+
+            // Background split: White half (top) vs Black half (bottom)
+            const midY = h / 2;
+            ctx.fillStyle = "#181d27";
+            ctx.fillRect(0, 0, w, midY);
+            ctx.fillStyle = "#0d1016";
+            ctx.fillRect(0, midY, w, midY);
+
+            // Center 0.0 line
+            ctx.strokeStyle = "#333c4d";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, midY);
+            ctx.lineTo(w, midY);
+            ctx.stroke();
+
+            const clampEval = (ev) => {
+                const v = typeof ev === "number" ? ev : 0;
+                return Math.max(-10, Math.min(10, v));
+            };
+
+            const xForIndex = (i) => {
+                if (moves.length === 1) return w / 2;
+                return (i / (moves.length - 1)) * (w - 16) + 8;
+            };
+            const yForEval = (ev) => {
+                const clamped = clampEval(ev);
+                return midY - (clamped / 10) * (midY - 8);
+            };
+
+            // Filled area under evaluation curve
+            ctx.beginPath();
+            ctx.moveTo(xForIndex(0), midY);
+            moves.forEach((m, i) => {
+                ctx.lineTo(xForIndex(i), yForEval(m.evaluation));
+            });
+            ctx.lineTo(xForIndex(moves.length - 1), midY);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(100, 222, 233, 0.24)";
+            ctx.fill();
+
+            // Evaluation line
+            ctx.beginPath();
+            moves.forEach((m, i) => {
+                const x = xForIndex(i);
+                const y = yForEval(m.evaluation);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = "#64dee9";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Highlight Blunders, Mistakes, and Best moves on the curve
+            moves.forEach((m, i) => {
+                if (["Blunder", "Mistake", "Inaccuracy", "Best"].includes(m.classification)) {
+                    const x = xForIndex(i);
+                    const y = yForEval(m.evaluation);
+                    ctx.beginPath();
+                    ctx.arc(x, y, m.classification === "Blunder" || m.classification === "Mistake" ? 3.5 : 2.3, 0, Math.PI * 2);
+                    ctx.fillStyle = DOT_COLORS[m.classification] || "#64dee9";
+                    ctx.fill();
+                }
+            });
+
+            // Current move vertical cursor & active point
+            const curX = xForIndex(cur);
+            const curY = yForEval(moves[cur].evaluation);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(curX, 0);
+            ctx.lineTo(curX, h);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(curX, curY, 5, 0, Math.PI * 2);
+            ctx.fillStyle = DOT_COLORS[moves[cur].classification] || "#ffffff";
+            ctx.fill();
+            ctx.strokeStyle = "#0b0d12";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+
+        if (evalCanvas) {
+            evalCanvas.addEventListener("click", (e) => {
+                if (!moves.length) return;
+                const rect = evalCanvas.getBoundingClientRect();
+                const clickX = e.clientX - rect.left;
+                const ratio = Math.max(0, Math.min(1, (clickX - 8) / Math.max(1, rect.width - 16)));
+                const targetIdx = Math.round(ratio * (moves.length - 1));
+                selectMove(targetIdx);
+            });
+        }
+
         window.addEventListener("resize", () => {
             board.resize();
+            drawEvalChart();
             if (moves.length) applyBoardTileAndBadge(moves[cur]);
         });
 
         function applyBoardTileAndBadge(m) {
-            // Clear existing colored tiles and floating badges
             document.querySelectorAll("#analysisBoard [class*='square-']").forEach(sq => {
                 sq.classList.remove(
                     "tile-origin",
@@ -461,6 +612,7 @@
 
             board.position(m.fen, false);
             applyBoardTileAndBadge(m);
+            drawEvalChart();
 
             document.getElementById("spotMoveHeader").textContent =
                 `Move ${m.move_number} (${m.color}): ${m.move}`;
@@ -473,6 +625,8 @@
             document.getElementById("spotBestMove").textContent = m.best_move || "-";
             const evalVal = typeof m.evaluation === "number" ? (m.evaluation >= 0 ? `+${m.evaluation.toFixed(2)}` : m.evaluation.toFixed(2)) : "0.00";
             document.getElementById("spotEval").textContent = evalVal;
+            document.getElementById("evalGraphReadout").textContent =
+                `Move ${m.move_number} (${m.color}): ${evalVal}`;
 
             const lineEl = document.getElementById("spotBestLine");
             lineEl.innerHTML = "";
