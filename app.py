@@ -14,19 +14,37 @@ from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from pydantic import BaseModel
 
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+
 app = Flask(__name__)
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_DIR = os.path.join(BASE_DIR, "analysis_cache")
+
+# Vercel's /var/task filesystem is read-only; /tmp is writable on serverless functions
+if os.environ.get("VERCEL"):
+    CACHE_DIR = "/tmp/analysis_cache"
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    CACHE_DIR = os.path.join(BASE_DIR, "analysis_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
+
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secret-key-9823749823"
 
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-stockfish_path = os.environ.get("STOCKFISH_PATH", "/usr/games/stockfish")
-engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
-engine.configure({"Hash": 16, "Threads": 1})
+# Auto-detect local Stockfish if installed (Render/local); use chess-api.com on Vercel
+stockfish_path = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish") or "/usr/games/stockfish"
+engine = None
+if os.path.exists(stockfish_path):
+    try:
+        engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
+        engine.configure({"Hash": 16, "Threads": 1})
+    except Exception as e:
+        print("Local Stockfish unavailable, using cloud engine:", repr(e))
+        engine = None
 
+CHESS_API_URL = "https://chess-api.com/v1"
+chess_api_session = requests.Session()
 CHESS_COM_HEADERS = {
     "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
 }
