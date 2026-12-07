@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
+    <title>Tactical Puzzles - Chessalyze</title>
+    <style>
+        .puzzles-layout {
+            display: grid;
+            grid-template-columns: minmax(340px, 480px) 1fr;
+            gap: 28px;
+            max-width: 1120px;
+            margin: 24px auto;
+            padding: 0 24px;
+            align-items: start;
+        }
+        @media (max-width: 920px) {
+            .puzzles-layout { grid-template-columns: 1fr; }
+        }
+        .puzzle-board-card, .puzzle-info-card {
+            background: #151515;
+            border: 1px solid #2c2c2c;
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+        }
+        #puzzleBoard { width: 100%; }
+        .filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        .filter-chip {
+            background: #1e1e1e;
+            color: #cbd5e1;
+            border: 1px solid #333;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .filter-chip.active {
+            background: #64dee9;
+            color: #0d0d0d;
+            border-color: #64dee9;
+        }
+        .source-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        .badge-recommended {
+            background: rgba(100, 222, 233, 0.16);
+            color: #64dee9;
+            border: 1px solid #64dee9;
+        }
+        .badge-curated {
+            background: rgba(168, 85, 247, 0.16);
+            color: #c084fc;
+            border: 1px solid #a855f7;
+        }
+        .status-banner {
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin: 16px 0;
+            font-weight: 600;
+            font-size: 0.95rem;
+            background: #1d1d1d;
+            border: 1px solid #303030;
+            color: #e2e8f0;
+        }
+        .status-banner.solved {
+            background: rgba(34, 197, 94, 0.15);
+            border-color: #22c55e;
+            color: #4ade80;
+        }
+        .status-banner.wrong {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: #ef4444;
+            color: #f87171;
+        }
+        .puzzle-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+        .p-btn {
+            background: #202020;
+            color: #fff;
+            border: 1px solid #383838;
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .p-btn:hover { border-color: #64dee9; color: #64dee9; }
+        .p-btn.primary {
+            background: #64dee9;
+            color: #0d0d0d;
+            border-color: #64dee9;
+        }
+        .p-btn.primary:hover { background: #8be9f2; color: #0d0d0d; }
+        .hint-box {
+            display: none;
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 8px;
+            background: rgba(100, 222, 233, 0.08);
+            border-left: 3px solid #64dee9;
+            color: #cbd5e1;
+            font-size: 0.9rem;
+        }
+        .puzzle-queue {
+            margin-top: 22px;
+            border-top: 1px solid #262626;
+            padding-top: 16px;
+            max-height: 260px;
+            overflow-y: auto;
+        }
+        .queue-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 6px;
+            background: #1a1a1a;
+            border: 1px solid transparent;
+        }
+        .queue-item:hover { border-color: #383838; }
+        .queue-item.active { border-color: #64dee9; background: rgba(100, 222, 233, 0.08); }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <a href="/">Home</a>
+        <a href="/games">Games</a>
+        <a href="/scout">25-Game Scout</a>
+        <a href="/puzzles" class="active">Puzzles</a>
+    </nav>
+
+    <div class="page-wrapper">
+        <header class="top-header">
+            <div class="brand">
+                <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
+                <h1>Tactical Puzzles</h1>
+            </div>
+        </header>
+
+        <div class="puzzles-layout">
+            <div class="puzzle-board-card">
+                <div id="puzzleBoard"></div>
+            </div>
+
+            <div class="puzzle-info-card">
+                <div class="filter-bar" id="filterBar">
+                    <button type="button" class="filter-chip active" data-filter="all">All Puzzles</button>
+                    {% if recommended_count > 0 %}
+                    <button type="button" class="filter-chip" data-filter="recommended">✨ Recommended ({{ recommended_count }})</button>
+                    {% endif %}
+                    <button type="button" class="filter-chip" data-filter="Fork">Forks</button>
+                    <button type="button" class="filter-chip" data-filter="Pin">Pins</button>
+                    <button type="button" class="filter-chip" data-filter="Back-Rank Mate">Back-Rank Mates</button>
+                    <button type="button" class="filter-chip" data-filter="Endgame">Endgames</button>
+                </div>
+
+                <span class="source-badge badge-recommended" id="puzzleSourceBadge">Recommended</span>
+                <h2 id="puzzleTitle" style="margin:4px 0 6px 0; color:#fff;">Loading puzzle...</h2>
+                <p id="puzzleSubtitle" style="margin:0; color:#94a3b8; font-size:0.95rem;"></p>
+
+                <div class="status-banner" id="puzzleStatus">
+                    Drag and drop a piece on the board to find the best move.
+                </div>
+
+                <div class="puzzle-actions">
+                    <button type="button" class="p-btn" id="hintBtn">💡 Hint</button>
+                    <button type="button" class="p-btn" id="retryBtn">↺ Retry</button>
+                    <button type="button" class="p-btn" id="solutionBtn">👁 Show Solution</button>
+                    <button type="button" class="p-btn primary" id="nextPuzzleBtn">Next Puzzle ▶</button>
+                </div>
+
+                <div class="hint-box" id="hintBox"></div>
+
+                <div class="puzzle-queue" id="puzzleQueue"></div>
+            </div>
+        </div>
+    </div>
+
+    <script id="puzzles-data" type="application/json">{{ puzzles | tojson }}</script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
+
+    <script>
+        const allPuzzles = JSON.parse(document.getElementById("puzzles-data").textContent || "[]");
+        let filteredPuzzles = [...allPuzzles];
+        let currentIdx = 0;
+        let stepIdx = 0;
+        let game = new Chess();
+        let board = null;
+        let solvedIds = new Set();
+
+        const statusEl = document.getElementById("puzzleStatus");
+        const hintBoxEl = document.getElementById("hintBox");
+
+        function setStatus(text, type = "") {
+            statusEl.textContent = text;
+            statusEl.className = "status-banner" + (type ? " " + type : "");
+        }
+
+        function renderQueue() {
+            const queueEl = document.getElementById("puzzleQueue");
+            queueEl.innerHTML = "";
+            filteredPuzzles.forEach((p, idx) => {
+                const div = document.createElement("div");
+                div.className = "queue-item" + (idx === currentIdx ? " active" : "");
+                const check = solvedIds.has(p.id) ? "✅ " : "";
+                div.innerHTML = `
+                    <div>
+                        <strong style="color:#fff; font-size:0.9rem;">${check}${p.title}</strong>
+                        <div style="color:#94a3b8; font-size:0.8rem;">${p.theme} · ${p.source}</div>
+                    </div>
+                    <span style="color:#64dee9; font-size:0.82rem; font-weight:700;">Solve ▶</span>
+                `;
+                div.addEventListener("click", () => loadPuzzle(idx));
+                queueEl.appendChild(div);
+            });
+        }
+
+        function onDragStart(source, piece) {
+            if (game.game_over()) return false;
+            const p = filteredPuzzles[currentIdx];
+            if (!p || stepIdx >= p.solution_uci.length) return false;
+            if ((game.turn() === "w" && piece.search(/^b/) !== -1) ||
+                (game.turn() === "b" && piece.search(/^w/) !== -1)) {
+                return false;
+            }
+        }
+
+        function onDrop(source, target) {
+            const p = filteredPuzzles[currentIdx];
+            if (!p) return "snapback";
+
+            const moveObj = game.move({ from: source, to: target, promotion: "q" });
+            if (moveObj === null) return "snapback";
+
+            const playedUci = source + target + (moveObj.promotion || "");
+            const expectedUci = p.solution_uci[stepIdx] || "";
+
+            if (playedUci.startsWith(expectedUci.slice(0, 4))) {
+                stepIdx++;
+                board.position(game.fen());
+
+                if (stepIdx >= p.solution_uci.length) {
+                    solvedIds.add(p.id);
+                    setStatus("🎉 Solved! Great tactical vision.", "solved");
+                    renderQueue();
+                } else {
+                    setStatus("✅ Best move! Keep going...", "solved");
+                    // Auto-play opponent's reply after 350ms
+                    setTimeout(() => {
+                        const replyUci = p.solution_uci[stepIdx];
+                        if (replyUci) {
+                            game.move({
+                                from: replyUci.slice(0, 2),
+                                to: replyUci.slice(2, 4),
+                                promotion: replyUci[4] || "q"
+                            });
+                            stepIdx++;
+                            board.position(game.fen());
+                            setStatus("Your turn — find the follow-up!", "");
+                        }
+                    }, 350);
+                }
+            } else {
+                game.undo();
+                setStatus("❌ Not the sharpest move — look for a stronger threat!", "wrong");
+                return "snapback";
+            }
+        }
+
+        function loadPuzzle(idx) {
+            if (!filteredPuzzles.length) return;
+            currentIdx = idx;
+            stepIdx = 0;
+            const p = filteredPuzzles[currentIdx];
+
+            game = new Chess(p.fen);
+            hintBoxEl.style.display = "none";
+            hintBoxEl.textContent = p.hint || "";
+
+            const isRec = (p.source || "").toLowerCase().includes("scout") || (p.source || "").toLowerCase().includes("your games");
+            const badge = document.getElementById("puzzleSourceBadge");
+            badge.textContent = `${p.source} · ${p.theme}`;
+            badge.className = "source-badge " + (isRec ? "badge-recommended" : "badge-curated");
+
+            document.getElementById("puzzleTitle").textContent = p.title;
+            document.getElementById("puzzleSubtitle").textContent = p.subtitle;
+            setStatus("Your turn — find the best tactical move.");
+
+            if (!board) {
+                board = Chessboard("puzzleBoard", {
+                    draggable: true,
+                    position: p.fen,
+                    orientation: p.orientation || "white",
+                    onDragStart: onDragStart,
+                    onDrop: onDrop,
+                    onSnapEnd: () => board.position(game.fen()),
+                    pieceTheme: "/static/img/chesspieces/wikipedia/{piece}.png"
+                });
+                window.addEventListener("resize", () => board && board.resize());
+            } else {
+                board.orientation(p.orientation || "white");
+                board.position(p.fen, false);
+                board.resize();
+            }
+
+            renderQueue();
+        }
+
+        document.getElementById("hintBtn").addEventListener("click", () => {
+            hintBoxEl.style.display = "block";
+        });
+
+        document.getElementById("retryBtn").addEventListener("click", () => {
+            loadPuzzle(currentIdx);
+        });
+
+        document.getElementById("solutionBtn").addEventListener("click", () => {
+            const p = filteredPuzzles[currentIdx];
+            if (!p) return;
+            game = new Chess(p.fen);
+            p.solution_uci.forEach(uci => {
+                game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || "q" });
+            });
+            stepIdx = p.solution_uci.length;
+            board.position(game.fen());
+            setStatus(`Solution line: ${p.solution_uci.join(" → ")}`, "solved");
+        });
+
+        document.getElementById("nextPuzzleBtn").addEventListener("click", () => {
+            if (!filteredPuzzles.length) return;
+            loadPuzzle((currentIdx + 1) % filteredPuzzles.length);
+        });
+
+        document.querySelectorAll(".filter-chip").forEach(chip => {
+            chip.addEventListener("click", () => {
+                document.querySelectorAll(".filter-chip").forEach(c => c.classList.remove("active"));
+                chip.classList.add("active");
+                const f = chip.dataset.filter;
+                if (f === "all") {
+                    filteredPuzzles = [...allPuzzles];
+                } else if (f === "recommended") {
+                    filteredPuzzles = allPuzzles.filter(p => (p.source || "").toLowerCase().includes("scout") || (p.source || "").toLowerCase().includes("your games"));
+                } else {
+                    filteredPuzzles = allPuzzles.filter(p => (p.theme || "").toLowerCase() === f.toLowerCase());
+                }
+                if (!filteredPuzzles.length) filteredPuzzles = [...allPuzzles];
+                loadPuzzle(0);
+            });
+        });
+
+        if (filteredPuzzles.length > 0) loadPuzzle(0);
+    </script>
+</body>
+</html>
