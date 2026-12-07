@@ -555,6 +555,7 @@ def generate_scouting_report(username, games):
         + "For each step, write a punchy title, a concise 2-sentence 'why_it_matters' explanation, "
         + "and a concrete 1-2 sentence 'how_to_improve' action tip.\n"
         + "- opening_notes: 3 short takeaways about " + username + "'s White and Black openings."
+        + "- recommended_themes: 3 tactical motifs from ['Fork', 'Pin', 'Discovered Attack', 'Back-Rank Mate', 'Hanging Piece', 'Endgame', 'Kingside Attack'] that directly target " + username + "'s weaknesses.\n"
     )
 
     fallback_models = [
@@ -562,7 +563,7 @@ def generate_scouting_report(username, games):
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
-
+    
     for model_name in fallback_models:
         try:
             response = client.models.generate_content(
@@ -700,7 +701,264 @@ def scout_games():
         game_count=len(sample),
         report=report
     )
+CURATED_PUZZLES = [
+    {
+        "id": "curated_fork_1",
+        "source": "Tactical Trainer",
+        "theme": "Fork",
+        "rating": 1150,
+        "title": "Royal Knight Fork",
+        "subtitle": "White to move and win material",
+        "fen": "r1bqk2r/pppp1ppp/2n5/4p3/2B1n3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 0 5",
+        "orientation": "white",
+        "solution_uci": ["f3e5", "c6e5", "d1e2"],
+        "hint": "Look for a central capture that opens a file against Black's king and knight."
+    },
+    {
+        "id": "curated_backrank_1",
+        "source": "Tactical Trainer",
+        "theme": "Back-Rank Mate",
+        "rating": 1250,
+        "title": "Weak Back Rank",
+        "subtitle": "White to move and force checkmate",
+        "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["d1d8"],
+        "hint": "Black's king has no luft (escape square) on the 7th rank."
+    },
+    {
+        "id": "curated_pin_1",
+        "source": "Tactical Trainer",
+        "theme": "Pin",
+        "rating": 1350,
+        "title": "Absolute Pin on the Diagonal",
+        "subtitle": "White to move and win the pinned piece",
+        "fen": "r2qk2r/ppp2ppp/2n1bn2/3p4/3P4/2NBPN2/PPP2PPP/R2QK2R w KQkq - 0 8",
+        "orientation": "white",
+        "solution_uci": ["d3b5", "e8g8", "b5c6"],
+        "hint": "Pin the c6-knight to the king on e8."
+    },
+    {
+        "id": "curated_discovered_1",
+        "source": "Tactical Trainer",
+        "theme": "Discovered Attack",
+        "rating": 1450,
+        "title": "Unmasking the Battery",
+        "subtitle": "Black to move and win the queen",
+        "fen": "r1b1k2r/pppp1ppp/2n5/4p3/1bB1P1q1/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 6",
+        "orientation": "black",
+        "solution_uci": ["b4c3", "b2c3", "g4g2"],
+        "hint": "Remove the defender of the kingside first."
+    },
+    {
+        "id": "curated_endgame_1",
+        "source": "Tactical Trainer",
+        "theme": "Endgame",
+        "rating": 1400,
+        "title": "Opposition & Breakthrough",
+        "subtitle": "White to move and promote a pawn",
+        "fen": "8/ppp5/8/PPP5/8/8/4K3/4k3 w - - 0 1",
+        "orientation": "white",
+        "solution_uci": ["b5b6", "c7b6", "a5a6"],
+        "hint": "Sacrifice the center pawn to create an unstoppable outside passer."
+    }
+]
 
+
+def fetch_chesscom_daily_puzzle():
+    try:
+        res = requests.get("https://api.chess.com/pub/puzzle", headers=CHESS_COM_HEADERS, timeout=6)
+        if res.status_code != 200:
+            return None
+        data = res.json()
+        pgn_text = data.get("pgn", "")
+        game = chess.pgn.read_game(StringIO(pgn_text))
+        if not game:
+            return None
+        board = game.board()
+        uci_moves = [m.uci() for m in game.mainline_moves()]
+        if not uci_moves:
+            return None
+        return {
+            "id": "chesscom_daily",
+            "source": "Chess.com Daily Puzzle",
+            "theme": "Daily Challenge",
+            "rating": 1600,
+            "title": data.get("title", "Daily Tactical Puzzle"),
+            "subtitle": ("White" if board.turn == chess.WHITE else "Black") + " to move",
+            "fen": board.fen(),
+            "orientation": "white" if board.turn == chess.WHITE else "black",
+            "solution_uci": uci_moves,
+            "hint": "Calculate forcing checks, captures, and threats first."
+        }
+    except Exception as e:
+        print("DAILY PUZZLE ERROR:", repr(e))
+        return None
+
+
+def classify_tactic_theme(board, best_move):
+    to_sq = best_move.to_square
+    piece = board.piece_at(best_move.from_square)
+    board_after = board.copy()
+    board_after.push(best_move)
+
+    if board_after.is_checkmate():
+        return "Back-Rank Mate" if chess.square_rank(board_after.king(board_after.turn)) in (0, 7) else "Checkmate Tactic"
+
+    # Check if moved piece attacks >= 2 higher-value or undefended enemy pieces (Fork)
+    attacked = board_after.attacks(to_sq)
+    valuable_targets = 0
+    for sq in attacked:
+        target = board_after.piece_at(sq)
+        if target and target.color == board_after.turn and target.piece_type in (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.KING):
+            valuable_targets += 1
+    if valuable_targets >= 2:
+        return "Fork"
+
+    if board_after.is_check():
+        return "Discovered Attack"
+
+    if board.is_capture(best_move) and not board.is_attacked_by(not board.turn, to_sq):
+        return "Hanging Piece"
+
+    if len(board.piece_map()) <= 12:
+        return "Endgame"
+
+    return "Pin"
+
+
+def build_recommended_puzzles(username, games, scout_report=None):
+    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
+    latest_uuid = games[0].get("uuid", "latest") if games else "none"
+    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
+    puzzle_cache = os.path.join(CACHE_DIR, f"{safe_user}_puzzles_{safe_latest}.json")
+
+    if os.path.exists(puzzle_cache):
+        with open(puzzle_cache) as f:
+            return json.load(f)
+
+    weak_themes = []
+    if scout_report:
+        weak_themes = [t.lower() for t in scout_report.get("recommended_themes", [])]
+        for st in scout_report.get("steps", []):
+            if (st.get("category") or "").lower() == "weakness":
+                weak_themes.append((st.get("title") or "").lower())
+
+    mined = []
+    # Scan up to 12 most recent games for forcing tactical moments
+    for g in games[:12]:
+        if len(mined) >= 8:
+            break
+        pgn = g.get("pgn", "")
+        game = chess.pgn.read_game(StringIO(pgn))
+        if not game:
+            continue
+
+        headers = game.headers
+        white_name = headers.get("White", "White")
+        black_name = headers.get("Black", "Black")
+        is_white = white_name.lower() == username.lower()
+        player_turn = chess.WHITE if is_white else chess.BLACK
+        opponent = black_name if is_white else white_name
+        orientation = "white" if is_white else "black"
+
+        board = game.board()
+        moves = list(game.mainline_moves())
+
+        for ply, played_move in enumerate(moves):
+            if len(mined) >= 8:
+                break
+            # Sample player turns in middlegame/endgame (move 7+)
+            if board.turn == player_turn and ply >= 12 and ply % 2 == (0 if is_white else 1):
+                info = engine.analyse(board, chess.engine.Limit(time=0.012))
+                pv = info.get("pv", [])
+                if len(pv) >= 1:
+                    best_move = pv[0]
+                    best_cp = info["score"].pov(player_turn).score(mate_score=1000)
+
+                    # Evaluate player's actual move
+                    board_played = board.copy()
+                    board_played.push(played_move)
+                    played_info = engine.analyse(board_played, chess.engine.Limit(time=0.01))
+                    played_cp = played_info["score"].pov(player_turn).score(mate_score=1000)
+                    cp_loss = max(0, best_cp - played_cp)
+
+                    # Keep positions with a clear tactical shot (either missed >= 160cp or nailed >= 220cp)
+                    if best_cp >= 180 and (cp_loss >= 160 or (played_move == best_move and best_cp >= 250)):
+                        theme = classify_tactic_theme(board, best_move)
+                        solution_uci = [m.uci() for m in pv[:3]]
+                        best_san = board.san(best_move)
+                        move_num = board.fullmove_number
+                        missed = played_move != best_move
+
+                        matches_scout = any(
+                            wt in theme.lower() or theme.lower() in wt
+                            for wt in weak_themes
+                        )
+
+                        mined.append({
+                            "id": f"game_{g.get('uuid', ply)}_{ply}",
+                            "source": "Recommended From Scout" if matches_scout else "From Your Games",
+                            "theme": theme,
+                            "matches_scout": matches_scout,
+                            "rating": 1400,
+                            "title": ("Missed Tactic" if missed else "Winning Shot") + f" vs {opponent}",
+                            "subtitle": f"Move {move_num} · {'White' if is_white else 'Black'} to move"
+                                        + (f" (You played {board.san(played_move)})" if missed else " (Find your winning move!)"),
+                            "fen": board.fen(),
+                            "orientation": orientation,
+                            "solution_uci": solution_uci,
+                            "hint": f"Look for a {theme.lower()} starting with {best_san[0] if best_san[0].isupper() else 'a pawn move'}."
+                        })
+                        break  # Max 1 puzzle per game for variety
+
+            board.push(played_move)
+
+    # Prioritize puzzles matching the 25-game scout's identified weaknesses
+    mined.sort(key=lambda p: (not p.get("matches_scout", False)))
+
+    if mined:
+        with open(puzzle_cache, "w") as f:
+            json.dump(mined, f)
+
+    return mined
+
+
+@app.route("/puzzles")
+def puzzles_page():
+    username = session.get("chess_username")
+    recommended = []
+    scout_summary = None
+
+    if username:
+        games = get_recent_games(username) or []
+        safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
+        latest_uuid = games[0].get("uuid", "latest") if games else "none"
+        safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
+        scout_cache = os.path.join(CACHE_DIR, f"{safe_user}_scout_steps_{safe_latest}.json")
+
+        scout_report = None
+        if os.path.exists(scout_cache):
+            with open(scout_cache) as f:
+                scout_report = json.load(f)
+                scout_summary = scout_report.get("overall_summary")
+
+        if games:
+            recommended = build_recommended_puzzles(username, games, scout_report)
+
+    daily = fetch_chesscom_daily_puzzle()
+    all_puzzles = list(recommended)
+    if daily:
+        all_puzzles.append(daily)
+    all_puzzles.extend(CURATED_PUZZLES)
+
+    return render_template(
+        "puzzles.html",
+        username=username,
+        puzzles=all_puzzles,
+        recommended_count=len(recommended),
+        scout_summary=scout_summary
+    )
 
 if __name__ == "__main__":
     app.run(debug=True)
