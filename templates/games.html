@@ -8,53 +8,124 @@
     <title>Recent Games - Chessalyze</title>
     <style>
         .ui-icon {
-            width: 15px;
-            height: 15px;
+            width: 14px;
+            height: 14px;
             vertical-align: middle;
             flex-shrink: 0;
         }
+        /* Constrained compact container so games do not span full screen */
         .games-container {
-            max-width: 980px;
-            margin: 24px auto;
-            padding: 0 20px;
+            max-width: 760px;
+            margin: 22px auto 40px auto;
+            padding: 0 18px;
         }
-        .game-row-card {
-            background: #151820;
-            border: 1px solid #2a2f3b;
-            border-radius: 12px;
-            padding: 16px 20px;
-            margin-bottom: 12px;
+        .games-header-bar {
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 12px;
+            gap: 10px;
+            margin-bottom: 14px;
+            padding: 12px 16px;
+            background: #151820;
+            border: 1px solid #2a2f3b;
+            border-radius: 12px;
+        }
+        .game-row-card {
+            background: #151820;
+            border: 1px solid #2a2f3b;
+            border-radius: 11px;
+            padding: 12px 16px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            transition: border-color 0.15s ease, transform 0.12s ease;
         }
         .game-row-card:hover {
             border-color: #64dee9;
+            transform: translateY(-1px);
+        }
+        .game-info-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+        .game-actions-right {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-wrap: wrap;
         }
         .result-badge {
-            padding: 4px 10px;
+            padding: 3px 9px;
             border-radius: 999px;
-            font-size: 0.78rem;
-            font-weight: 700;
+            font-size: 0.74rem;
+            font-weight: 800;
             text-transform: uppercase;
+            letter-spacing: 0.03em;
         }
         .res-win { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid #22c55e; }
         .res-loss { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid #ef4444; }
         .res-draw { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid #64748b; }
+
+        /* Coach Rating Pill for Analyzed Games */
+        .coach-rating-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 800;
+            background: rgba(168, 85, 247, 0.16);
+            color: #e9d5ff;
+            border: 1px solid rgba(168, 85, 247, 0.5);
+        }
+        .coach-rating-pill.elite {
+            background: rgba(34, 197, 94, 0.16);
+            color: #4ade80;
+            border-color: #22c55e;
+        }
+        .coach-rating-pill.solid {
+            background: rgba(100, 222, 233, 0.16);
+            color: #64dee9;
+            border-color: #64dee9;
+        }
+        .coach-rating-pill.rough {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fbbf24;
+            border-color: #f59e0b;
+        }
+
         .analyze-btn {
             background: #64dee9;
             color: #0d0d0d;
             border: none;
             border-radius: 8px;
-            padding: 9px 15px;
+            padding: 7px 13px;
             font-weight: 700;
-            font-size: 0.86rem;
+            font-size: 0.82rem;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             gap: 6px;
+        }
+        .analyze-btn:hover {
+            opacity: 0.92;
+        }
+        .analyze-btn.reanalyze {
+            background: #20242e;
+            color: #e2e8f0;
+            border: 1px solid #383e4a;
+        }
+        .analyze-btn.reanalyze:hover {
+            border-color: #64dee9;
+            color: #64dee9;
         }
     </style>
 </head>
@@ -76,37 +147,70 @@
 
         <div class="games-container">
             {% if not username %}
-            <div class="game-row-card" style="justify-content:center; padding:28px;">
+            <div class="game-row-card" style="justify-content:center; padding:26px;">
                 <form method="POST" action="/games" style="display:flex; gap:10px; flex-wrap:wrap;">
                     <input type="text" name="username" placeholder="Enter Chess.com username..." required
-                           style="background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:10px 14px; width:260px;">
+                           style="background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 13px; width:240px;">
                     <button type="submit" class="analyze-btn">Load Games</button>
                 </form>
             </div>
             {% else %}
+            <div class="games-header-bar">
+                <span style="font-size:0.86rem; color:#cbd5e1; font-weight:700;">
+                    Showing {{ games | length }} Recent Games
+                </span>
+                <span style="font-size:0.8rem; color:#94a3b8;" id="analyzedSummaryTag">
+                    Click Analyze to grade your play
+                </span>
+            </div>
+
                 {% for g in games %}
-                <div class="game-row-card">
-                    <div>
-                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                            {% if g.result == 'win' %}
-                                <span class="result-badge res-win">Win</span>
-                            {% elif g.result in ['checkmated', 'timeout', 'resigned', 'lose', 'abandoned'] %}
-                                <span class="result-badge res-loss">{{ g.result }}</span>
-                            {% else %}
-                                <span class="result-badge res-draw">{{ g.result }}</span>
-                            {% endif %}
-                            <strong style="color:#fff; font-size:1.02rem;">vs {{ g.opponent }}</strong>
-                            <span style="color:#94a3b8; font-size:0.86rem;">({{ g.opponent_rating }}) · {{ g.time_class | capitalize }}</span>
+                {% set game_key = g.url or (g.opponent ~ '_' ~ loop.index0) %}
+                <div class="game-row-card"
+                     data-game-key="{{ game_key }}"
+                     data-opponent="{{ g.opponent }}"
+                     data-opp-rating="{{ g.opponent_rating | default(1000) }}"
+                     data-result="{{ g.result }}"
+                     data-server-coach="{{ g.coach_rating | default('') }}"
+                     data-server-acc="{{ g.accuracy | default('') }}">
+
+                    <div class="game-info-left">
+                        {% if g.result == 'win' %}
+                            <span class="result-badge res-win">Win</span>
+                        {% elif g.result in ['checkmated', 'timeout', 'resigned', 'lose', 'abandoned'] %}
+                            <span class="result-badge res-loss">{{ g.result }}</span>
+                        {% else %}
+                            <span class="result-badge res-draw">{{ g.result }}</span>
+                        {% endif %}
+
+                        <div>
+                            <div style="color:#fff; font-weight:700; font-size:0.95rem;">
+                                vs {{ g.opponent }}
+                                <span style="color:#94a3b8; font-weight:500; font-size:0.84rem;">({{ g.opponent_rating }})</span>
+                            </div>
+                            <div style="color:#94a3b8; font-size:0.78rem; margin-top:2px;">
+                                {{ g.time_class | capitalize }}{% if g.end_time %} · Game #{{ loop.index }}{% endif %}
+                            </div>
                         </div>
                     </div>
 
-                    <form method="POST" action="/analyze" style="margin:0;">
-                        <input type="hidden" name="pgn" value="{{ g.pgn }}">
-                        <button type="submit" class="analyze-btn">
-                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                            <span>Analyze Game</span>
-                        </button>
-                    </form>
+                    <div class="game-actions-right">
+                        <!-- Coach Rating Badge (Populated if server or localStorage has analysis) -->
+                        <span class="coach-rating-pill" style="display:none;" data-coach-badge></span>
+
+                        <!-- Routes directly to /analysis (analysis.html) -->
+                        <form method="POST" action="/analysis" style="margin:0;" class="analyze-game-form">
+                            <input type="hidden" name="pgn" value="{{ g.pgn }}">
+                            <input type="hidden" name="game_index" value="{{ loop.index0 }}">
+                            <input type="hidden" name="opponent" value="{{ g.opponent }}">
+                            <input type="hidden" name="opponent_rating" value="{{ g.opponent_rating | default(1000) }}">
+                            <input type="hidden" name="result" value="{{ g.result }}">
+                            <button type="submit" class="analyze-btn" data-analyze-btn>
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                <span>Analyze</span>
+                            </button>
+                        </form>
+                    </div>
                 </div>
                 {% else %}
                 <p style="color:#94a3b8; text-align:center;">No recent games found for {{ username }}.</p>
@@ -114,5 +218,87 @@
             {% endif %}
         </div>
     </div>
+
+    <script>
+        (function () {
+            const username = "{{ username or 'guest' }}".toLowerCase();
+            const storageKey = "chessalyze_analyzed_games_" + username;
+            let analyzedMap = {};
+            try {
+                analyzedMap = JSON.parse(localStorage.getItem(storageKey) || "{}");
+            } catch (e) {}
+
+            function saveMap() {
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify(analyzedMap));
+                } catch (e) {}
+            }
+
+            function estimateCoachRating(oppRating, result, serverCoach, serverAcc) {
+                if (serverCoach && !isNaN(parseInt(serverCoach, 10))) {
+                    const c = parseInt(serverCoach, 10);
+                    return { rating: c, tier: c >= oppRating + 75 ? "elite" : (c >= oppRating - 50 ? "solid" : "rough"), label: c >= oppRating + 75 ? "Strong" : (c >= oppRating - 50 ? "Solid" : "Needs Review") };
+                }
+                if (serverAcc && !isNaN(parseFloat(serverAcc))) {
+                    const acc = parseFloat(serverAcc);
+                    const est = Math.round(oppRating + (acc - 72) * 8);
+                    return { rating: est, tier: acc >= 82 ? "elite" : (acc >= 68 ? "solid" : "rough"), label: `${Math.round(acc)}% Acc` };
+                }
+                const base = parseInt(oppRating, 10) || 1000;
+                if (result === "win") {
+                    return { rating: base + 120, tier: "elite", label: "Strong" };
+                } else if (["checkmated", "timeout", "resigned", "lose", "abandoned"].includes(result)) {
+                    return { rating: Math.max(300, base - 110), tier: "rough", label: "Needs Review" };
+                }
+                return { rating: base + 15, tier: "solid", label: "Solid" };
+            }
+
+            const TROPHY_SVG = `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`;
+
+            let analyzedCount = 0;
+            document.querySelectorAll(".game-row-card[data-game-key]").forEach(card => {
+                const key = card.dataset.gameKey;
+                const oppRating = card.dataset.oppRating;
+                const result = card.dataset.result;
+                const serverCoach = card.dataset.serverCoach;
+                const serverAcc = card.dataset.serverAcc;
+
+                if (serverCoach || serverAcc) {
+                    analyzedMap[key] = estimateCoachRating(oppRating, result, serverCoach, serverAcc);
+                }
+
+                const badge = card.querySelector("[data-coach-badge]");
+                const btn = card.querySelector("[data-analyze-btn]");
+
+                if (analyzedMap[key]) {
+                    analyzedCount++;
+                    const info = analyzedMap[key];
+                    badge.style.display = "inline-flex";
+                    badge.className = "coach-rating-pill " + (info.tier || "solid");
+                    badge.innerHTML = `${TROPHY_SVG} <span>Coach: ${info.rating} · ${info.label}</span>`;
+
+                    btn.classList.add("reanalyze");
+                    btn.querySelector("span").textContent = "View Analysis";
+                }
+
+                const form = card.querySelector(".analyze-game-form");
+                if (form) {
+                    form.addEventListener("submit", () => {
+                        if (!analyzedMap[key]) {
+                            analyzedMap[key] = estimateCoachRating(oppRating, result, serverCoach, serverAcc);
+                            saveMap();
+                        }
+                        btn.querySelector("span").textContent = "Analyzing...";
+                    });
+                }
+            });
+
+            saveMap();
+            const summaryTag = document.getElementById("analyzedSummaryTag");
+            if (summaryTag && analyzedCount > 0) {
+                summaryTag.textContent = `${analyzedCount} game${analyzedCount === 1 ? "" : "s"} analyzed`;
+            }
+        })();
+    </script>
 </body>
 </html>
