@@ -1,7 +1,9 @@
 import json
 import math
 import os
+import shutil
 import time
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 
 import chess
@@ -13,9 +15,6 @@ from google import genai
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from pydantic import BaseModel
-
-import shutil
-from concurrent.futures import ThreadPoolExecutor
 
 app = Flask(__name__)
 
@@ -32,7 +31,11 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "chessalyze-fallback-secr
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-# Auto-detect local Stockfish if installed (Render/local); use chess-api.com on Vercel
+CHESS_COM_HEADERS = {
+    "User-Agent": "Chessalyze/1.0 (contact: support@chessalyze.app)"
+}
+
+# Auto-detect local Stockfish if installed (Render/local); use Lichess Cloud Eval + instant fallback on Vercel
 stockfish_path = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish") or "/usr/games/stockfish"
 engine = None
 if os.path.exists(stockfish_path):
@@ -54,7 +57,6 @@ PIECE_VALUES = {
     chess.QUEEN: 900,
     chess.KING: 0,
 }
-
 
 _GAMES_CACHE = {}
 
@@ -85,13 +87,8 @@ class ScoutingReport(BaseModel):
     record_summary: str
     steps: list[ScoutStep]
     opening_notes: list[str]
-
-class ScoutingReport(BaseModel):
-    overall_summary: str
-    record_summary: str
-    steps: list[ScoutStep]
-    opening_notes: list[str]
     recommended_themes: list[str]
+
 
 @app.context_processor
 def inject_google_client_id():
@@ -250,6 +247,90 @@ def switch_player():
     return redirect(request.referrer or "/")
 
 
+def quick_static_eval_white_cp(board):
+    """Instant 1ms fallback evaluator when cloud eval has no cached position."""
+    if board.is_checkmate():
+        return -1000 if board.turn == chess.WHITE else 1000
+    if board.is_stalemate() or board.is_insufficient_material():
+        return 0
+
+    score = 0
+    for sq, piece in board.piece_map().items():
+        val = PIECE_VALUES.get(piece.piece_type, 0)
+        file_idx = chess.square_file(sq)
+        rank_idx = chess.square_rank(sq)
+        center_bonus = 10 if (2 <= file_idx <= 5 and 2 <= rank_idx <= 5) else 0
+        if piece.color == chess.WHITE:
+            score += val + center_bonus
+        else:
+            score -= val + center_bonus
+    return score
+
+
+def fetch_fast_cloud_eval(fen):
+    """Queries Lichess Cloud Eval (~80ms, 1.5s strict timeout) and falls back to instant local eval."""
+    board = chess.Board(fen)
+    try:
+        res = eval_session.get(
+            LICHESS_CLOUD_EVAL_URL,
+            params={"fen": fen, "multiPv": 1},
+            headers={"Accept": "application/json"},
+            timeout=1.5
+        )
+        if res.status_code == 200:
+            data = res.json()
+            pvs = data.get("pvs", [])
+            if pvs:
+                top_pv = pvs[0]
+                if "mate" in top_pv:
+                    mate_val = top_pv["mate"]
+                    white_cp = 1000 if mate_val > 0 else -1000
+                else:
+                    white_cp = int(top_pv.get("cp", 0))
+                moves_uci = top_pv.get("moves", "").split()[:4]
+                return {
+                    "white_cp": white_cp,
+                    "continuationArr": moves_uci,
+                    "move": moves_uci[0] if moves_uci else None,
+                }
+    except Exception:
+        pass
+
+    best_move = None
+    best_white_cp = -99999 if board.turn == chess.WHITE else 99999
+
+    for move in board.legal_moves:
+        board.push(move)
+        if board.is_checkmate():
+            board.pop()
+            best_move = move
+            best_white_cp = 1000 if board.turn == chess.WHITE else -1000
+            break
+        cp = quick_static_eval_white_cp(board)
+        if board.is_attacked_by(board.turn, move.to_square):
+            moved_piece = board.piece_at(move.to_square)
+            if moved_piece:
+                penalty = PIECE_VALUES.get(moved_piece.piece_type, 0) // 2
+                cp += penalty if board.turn == chess.WHITE else -penalty
+        board.pop()
+
+        if board.turn == chess.WHITE and cp > best_white_cp:
+            best_white_cp = cp
+            best_move = move
+        elif board.turn == chess.BLACK and cp < best_white_cp:
+            best_white_cp = cp
+            best_move = move
+
+    if best_move is None:
+        best_white_cp = quick_static_eval_white_cp(board)
+
+    return {
+        "white_cp": best_white_cp,
+        "continuationArr": [best_move.uci()] if best_move else [],
+        "move": best_move.uci() if best_move else None,
+    }
+
+
 def analyze_game(pgn):
     game = chess.pgn.read_game(StringIO(pgn))
     board = game.board()
@@ -399,77 +480,6 @@ def analyze_game(pgn):
 
     return analysis
 
-    for move in moves:
-        info = engine.analyse(board, chess.engine.Limit(time=0.015))
-        pv_moves = info.get("pv", [])
-        best_move = pv_moves[0]
-
-        pv_board = board.copy()
-        best_line = []
-        for pv_m in pv_moves[:4]:
-            pv_san = pv_board.san(pv_m)
-            pv_from = chess.square_name(pv_m.from_square)
-            pv_to = chess.square_name(pv_m.to_square)
-            pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
-            pv_num = pv_board.fullmove_number
-            pv_board.push(pv_m)
-            best_line.append({
-                "move_number": pv_num,
-                "color": pv_color,
-                "move": pv_san,
-                "fen": pv_board.fen(),
-                "from": pv_from,
-                "to": pv_to,
-            })
-
-        positions.append({
-            "fen": board.fen(),
-            "turn": board.turn,
-            "san": board.san(move),
-            "best_san": board.san(best_move),
-            "best_line": best_line,
-            "best_score": info["score"].pov(board.turn).score(mate_score=1000),
-            "white_score": info["score"].white().score(mate_score=1000),
-            "from": chess.square_name(move.from_square),
-            "to": chess.square_name(move.to_square),
-        })
-        board.push(move)
-
-    final_info = engine.analyse(board, chess.engine.Limit(time=0.015))
-    final_white_score = final_info["score"].white().score(mate_score=1000)
-
-    analysis = []
-    for i, pos in enumerate(positions):
-        move_number = i // 2 + 1
-        color = "White" if pos["turn"] == chess.WHITE else "Black"
-
-        after_white_score = (
-            positions[i + 1]["white_score"]
-            if i + 1 < len(positions)
-            else final_white_score
-        )
-        played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
-        cp_loss = max(pos["best_score"] - played_score, 0)
-        after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
-
-        analysis.append({
-            "move_number": move_number,
-            "color": color,
-            "move": pos["san"],
-            "best_move": pos["best_san"],
-            "best_line": pos["best_line"],
-            "best_score": pos["best_score"],
-            "played_score": played_score,
-            "cp_loss": cp_loss,
-            "classification": classify_move(cp_loss),
-            "fen": after_fen,
-            "evaluation": after_white_score / 100,
-            "from": pos["from"],
-            "to": pos["to"],
-        })
-
-    return analysis
-
 
 def cp_to_win_percent(cp):
     clamped = max(-1000, min(1000, cp))
@@ -593,7 +603,7 @@ def generate_coach_report(analysis, stats, accuracy, game_meta):
 
     return {
         "ai_available": False,
-        "summary": "The AI coach is temporarily busy. Stockfish analysis is loaded below.",
+        "summary": "The AI coach is temporarily busy. Engine analysis is loaded below.",
         "strengths": [],
         "weaknesses": [],
         "training_recommendations": [],
@@ -722,7 +732,7 @@ def generate_scouting_report(username, games):
         + "- steps: 6 steps (3 with category='Strength', 3 with category='Weakness'). "
         + "For each step, write a punchy title, a concise 2-sentence 'why_it_matters' explanation, "
         + "and a concrete 1-2 sentence 'how_to_improve' action tip.\n"
-        + "- opening_notes: 3 short takeaways about " + username + "'s White and Black openings."
+        + "- opening_notes: 3 short takeaways about " + username + "'s White and Black openings.\n"
         + "- recommended_themes: 3 tactical motifs from ['Fork', 'Pin', 'Discovered Attack', 'Back-Rank Mate', 'Hanging Piece', 'Endgame', 'Kingside Attack'] that directly target " + username + "'s weaknesses.\n"
     )
 
@@ -731,7 +741,7 @@ def generate_scouting_report(username, games):
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
-    
+
     for model_name in fallback_models:
         try:
             response = client.models.generate_content(
@@ -754,294 +764,11 @@ def generate_scouting_report(username, games):
         "overall_summary": "The AI coach is temporarily busy. Please try again in a moment.",
         "record_summary": record_str,
         "steps": [],
-        "opening_notes": []
+        "opening_notes": [],
+        "recommended_themes": []
     }
 
 
-@app.route("/analyze", methods=["POST", "GET"])
-def quick_static_eval_white_cp(board):
-    """Instant 1ms fallback evaluator when cloud eval has no cached position."""
-    if board.is_checkmate():
-        return -1000 if board.turn == chess.WHITE else 1000
-    if board.is_stalemate() or board.is_insufficient_material():
-        return 0
-
-    score = 0
-    for sq, piece in board.piece_map().items():
-        val = PIECE_VALUES.get(piece.piece_type, 0)
-        # Small center-control bonus for knights/bishops/pawns
-        file_idx = chess.square_file(sq)
-        rank_idx = chess.square_rank(sq)
-        center_bonus = 10 if (2 <= file_idx <= 5 and 2 <= rank_idx <= 5) else 0
-        if piece.color == chess.WHITE:
-            score += val + center_bonus
-        else:
-            score -= val + center_bonus
-    return score
-
-
-def fetch_fast_cloud_eval(fen):
-    """Queries Lichess Cloud Eval (~80ms, 1.5s strict timeout) and falls back to instant local eval."""
-    board = chess.Board(fen)
-    try:
-        res = eval_session.get(
-            LICHESS_CLOUD_EVAL_URL,
-            params={"fen": fen, "multiPv": 1},
-            headers={"Accept": "application/json"},
-            timeout=1.5
-        )
-        if res.status_code == 200:
-            data = res.json()
-            pvs = data.get("pvs", [])
-            if pvs:
-                top_pv = pvs[0]
-                if "mate" in top_pv:
-                    mate_val = top_pv["mate"]
-                    white_cp = 1000 if mate_val > 0 else -1000
-                else:
-                    white_cp = int(top_pv.get("cp", 0))
-                moves_uci = top_pv.get("moves", "").split()[:4]
-                return {
-                    "white_cp": white_cp,
-                    "continuationArr": moves_uci,
-                    "move": moves_uci[0] if moves_uci else None,
-                }
-    except Exception:
-        pass
-
-    # Instant 1-ply tactical search fallback (0.002s, zero network wait)
-    best_move = None
-    best_white_cp = -99999 if board.turn == chess.WHITE else 99999
-
-    for move in board.legal_moves:
-        board.push(move)
-        if board.is_checkmate():
-            board.pop()
-            best_move = move
-            best_white_cp = 1000 if board.turn == chess.WHITE else -1000
-            break
-        cp = quick_static_eval_white_cp(board)
-        # Penalize leaving the moved piece hanging
-        if board.is_attacked_by(board.turn, move.to_square):
-            moved_piece = board.piece_at(move.to_square)
-            if moved_piece:
-                penalty = PIECE_VALUES.get(moved_piece.piece_type, 0) // 2
-                cp += penalty if board.turn == chess.WHITE else -penalty
-        board.pop()
-
-        if board.turn == chess.WHITE and cp > best_white_cp:
-            best_white_cp = cp
-            best_move = move
-        elif board.turn == chess.BLACK and cp < best_white_cp:
-            best_white_cp = cp
-            best_move = move
-
-    if best_move is None:
-        best_white_cp = quick_static_eval_white_cp(board)
-
-    return {
-        "white_cp": best_white_cp,
-        "continuationArr": [best_move.uci()] if best_move else [],
-        "move": best_move.uci() if best_move else None,
-    }
-
-
-def analyze_game(pgn):
-    game = chess.pgn.read_game(StringIO(pgn))
-    board = game.board()
-    moves = list(game.mainline_moves())
-
-    # Path A: Local Stockfish binary available (Render / Local machine)
-    if engine is not None:
-        positions = []
-        for move in moves:
-            info = engine.analyse(board, chess.engine.Limit(time=0.015))
-            pv_moves = info.get("pv", [])
-            best_move = pv_moves[0]
-
-            pv_board = board.copy()
-            best_line = []
-            for pv_m in pv_moves[:4]:
-                pv_san = pv_board.san(pv_m)
-                pv_from = chess.square_name(pv_m.from_square)
-                pv_to = chess.square_name(pv_m.to_square)
-                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
-                pv_num = pv_board.fullmove_number
-                pv_board.push(pv_m)
-                best_line.append({
-                    "move_number": pv_num,
-                    "color": pv_color,
-                    "move": pv_san,
-                    "fen": pv_board.fen(),
-                    "from": pv_from,
-                    "to": pv_to,
-                })
-
-            positions.append({
-                "fen": board.fen(),
-                "turn": board.turn,
-                "san": board.san(move),
-                "best_san": board.san(best_move),
-                "best_line": best_line,
-                "best_score": info["score"].pov(board.turn).score(mate_score=1000),
-                "white_score": info["score"].white().score(mate_score=1000),
-                "from": chess.square_name(move.from_square),
-                "to": chess.square_name(move.to_square),
-            })
-            board.push(move)
-
-        final_info = engine.analyse(board, chess.engine.Limit(time=0.015))
-        final_white_score = final_info["score"].white().score(mate_score=1000)
-
-        analysis = []
-        for i, pos in enumerate(positions):
-            move_number = i // 2 + 1
-            color = "White" if pos["turn"] == chess.WHITE else "Black"
-            after_white_score = (
-                positions[i + 1]["white_score"]
-                if i + 1 < len(positions)
-                else final_white_score
-            )
-            played_score = after_white_score if pos["turn"] == chess.WHITE else -after_white_score
-            cp_loss = max(pos["best_score"] - played_score, 0)
-            after_fen = positions[i + 1]["fen"] if i + 1 < len(positions) else board.fen()
-
-            analysis.append({
-                "move_number": move_number,
-                "color": color,
-                "move": pos["san"],
-                "best_move": pos["best_san"],
-                "best_line": pos["best_line"],
-                "best_score": pos["best_score"],
-                "played_score": played_score,
-                "cp_loss": cp_loss,
-                "classification": classify_move(cp_loss),
-                "fen": after_fen,
-                "evaluation": after_white_score / 100,
-                "from": pos["from"],
-                "to": pos["to"],
-            })
-        return analysis
-
-    # Path B: Serverless Vercel environment (uses throttled chess-api.com)
-    fens = [board.fen()]
-    step_meta = []
-    for move in moves:
-        step_meta.append({
-            "fen": board.fen(),
-            "turn": board.turn,
-            "san": board.san(move),
-            "from": chess.square_name(move.from_square),
-            "to": chess.square_name(move.to_square),
-        })
-        board.push(move)
-        fens.append(board.fen())
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        eval_results = list(pool.map(fetch_chess_api_eval, fens))
-
-    def parse_white_cp(data):
-        if not data:
-            return None
-        mate = data.get("mate")
-        if mate is not None:
-            return 1000 if mate > 0 else -1000
-        return int(round(float(data.get("eval", 0.0)) * 100))
-
-    analysis = []
-    last_known_cp = 20
-    for i, pos in enumerate(step_meta):
-        before_data = eval_results[i] or {}
-        after_data = eval_results[i + 1] or {}
-
-        before_white_cp = parse_white_cp(before_data)
-        if before_white_cp is None:
-            before_white_cp = last_known_cp
-        else:
-            last_known_cp = before_white_cp
-
-        after_white_cp = parse_white_cp(after_data)
-        if after_white_cp is None:
-            after_white_cp = before_white_cp
-
-        best_score = before_white_cp if pos["turn"] == chess.WHITE else -before_white_cp
-        played_score = after_white_cp if pos["turn"] == chess.WHITE else -after_white_cp
-        cp_loss = max(best_score - played_score, 0)
-
-        pv_uci = before_data.get("continuationArr", [])[:4]
-        pv_board = chess.Board(pos["fen"])
-        best_line = []
-        for uci_str in pv_uci:
-            try:
-                pv_m = chess.Move.from_uci(uci_str)
-                if pv_m not in pv_board.legal_moves:
-                    break
-                pv_san = pv_board.san(pv_m)
-                pv_color = "White" if pv_board.turn == chess.WHITE else "Black"
-                pv_num = pv_board.fullmove_number
-                pv_board.push(pv_m)
-                best_line.append({
-                    "move_number": pv_num,
-                    "color": pv_color,
-                    "move": pv_san,
-                    "fen": pv_board.fen(),
-                    "from": uci_str[:2],
-                    "to": uci_str[2:4],
-                })
-            except Exception:
-                break
-
-        best_san = before_data.get("san") or (best_line[0]["move"] if best_line else pos["san"])
-
-        analysis.append({
-            "move_number": i // 2 + 1,
-            "color": "White" if pos["turn"] == chess.WHITE else "Black",
-            "move": pos["san"],
-            "best_move": best_san,
-            "best_line": best_line,
-            "best_score": best_score,
-            "played_score": played_score,
-            "cp_loss": cp_loss,
-            "classification": classify_move(cp_loss),
-            "fen": fens[i + 1],
-            "evaluation": after_white_cp / 100.0,
-            "from": pos["from"],
-            "to": pos["to"],
-        })
-
-    return analysis
-
-@app.route("/scout", methods=["GET", "POST"])
-def scout_games():
-    username = session.get("chess_username")
-    if not username:
-        return redirect("/")
-
-    games = get_recent_games(username)
-    if not games:
-        return redirect("/")
-
-    sample = games[:25]
-    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_steps_{safe_latest}.json")
-
-    if os.path.exists(cache_path):
-        with open(cache_path) as f:
-            report = json.load(f)
-    else:
-        report = generate_scouting_report(username, sample)
-        if report.get("ai_available"):
-            with open(cache_path, "w") as f:
-                json.dump(report, f)
-
-    return render_template(
-        "scout.html",
-        username=username,
-        game_count=len(sample),
-        report=report
-    )
 CURATED_PUZZLES = [
     {
         "id": "curated_fork_1",
@@ -1108,7 +835,7 @@ CURATED_PUZZLES = [
 
 def fetch_chesscom_daily_puzzle():
     try:
-        res = requests.get("https://api.chess.com/pub/puzzle", headers=CHESS_COM_HEADERS, timeout=6)
+        res = requests.get("https://api.chess.com/pub/puzzle", headers=CHESS_COM_HEADERS, timeout=4)
         if res.status_code != 200:
             return None
         data = res.json()
@@ -1132,26 +859,25 @@ def fetch_chesscom_daily_puzzle():
             "solution_uci": uci_moves,
             "hint": "Calculate forcing checks, captures, and threats first."
         }
-    except Exception as e:
-        print("DAILY PUZZLE ERROR:", repr(e))
+    except Exception:
         return None
 
 
 def classify_tactic_theme(board, best_move):
     to_sq = best_move.to_square
-    piece = board.piece_at(best_move.from_square)
     board_after = board.copy()
     board_after.push(best_move)
 
     if board_after.is_checkmate():
         return "Back-Rank Mate" if chess.square_rank(board_after.king(board_after.turn)) in (0, 7) else "Checkmate Tactic"
 
-    # Check if moved piece attacks >= 2 higher-value or undefended enemy pieces (Fork)
     attacked = board_after.attacks(to_sq)
     valuable_targets = 0
     for sq in attacked:
         target = board_after.piece_at(sq)
-        if target and target.color == board_after.turn and target.piece_type in (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.KING):
+        if target and target.color == board_after.turn and target.piece_type in (
+            chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.KING
+        ):
             valuable_targets += 1
     if valuable_targets >= 2:
         return "Fork"
@@ -1195,7 +921,7 @@ def build_recommended_puzzles(username, games, scout_report=None):
         game = chess.pgn.read_game(StringIO(pgn))
         if not game:
             continue
-        
+
         headers = game.headers
         white_name = headers.get("White", "White")
         black_name = headers.get("Black", "Black")
@@ -1204,7 +930,7 @@ def build_recommended_puzzles(username, games, scout_report=None):
         opponent = black_name if is_white else white_name
         orientation = "white" if is_white else "black"
 
-        # 1. Fast path: reuse cached game analysis if this game was already analyzed
+        # 1. Fast path: reuse cached game analysis if available
         safe_game_uuid = "".join(c for c in g.get("uuid", "") if c.isalnum() or c in ("-", "_"))
         cached_game_path = os.path.join(CACHE_DIR, safe_game_uuid + ".json")
 
@@ -1291,7 +1017,7 @@ def build_recommended_puzzles(username, games, scout_report=None):
                 board.push(played_move)
             continue
 
-       # 3. Serverless Vercel path (engine is None): check 1 midgame position per game via fast cloud/local eval
+        # 3. Serverless Vercel path (engine is None): check 1 midgame position per game via fast cloud/local eval
         board = game.board()
         moves = list(game.mainline_moves())
         target_ply = 20 if is_white else 21
@@ -1332,6 +1058,128 @@ def build_recommended_puzzles(username, games, scout_report=None):
                             })
                     except Exception:
                         pass
+
+    mined.sort(key=lambda p: (not p.get("matches_scout", False)))
+
+    if mined:
+        with open(puzzle_cache, "w") as f:
+            json.dump(mined, f)
+
+    return mined
+
+
+@app.route("/analyze", methods=["POST", "GET"])
+def analyze():
+    if request.method == "POST":
+        uuid = request.form.get("uuid", "").strip()
+        pgn = request.form.get("pgn", "")
+        if not uuid or not pgn:
+            return redirect("/games")
+
+        username = session.get("chess_username", "")
+        game_meta = extract_pgn_context(pgn, username)
+        player_color = game_meta["player_color"]
+
+        safe_uuid = "".join(c for c in uuid if c.isalnum() or c in ("-", "_"))
+        filename = os.path.join(CACHE_DIR, safe_uuid + ".json")
+        coach_filename = os.path.join(CACHE_DIR, safe_uuid + "_" + player_color.lower() + "_coach.json")
+
+        if os.path.exists(filename):
+            with open(filename) as f:
+                analysis = json.load(f)
+            all_zero = all(m.get("best_score", 0) == 0 and m.get("played_score", 0) == 0 for m in analysis)
+            if not analysis or "best_line" not in analysis[0] or all_zero:
+                analysis = analyze_game(pgn)
+                with open(filename, "w") as f:
+                    json.dump(analysis, f)
+        else:
+            analysis = analyze_game(pgn)
+            with open(filename, "w") as f:
+                json.dump(analysis, f)
+
+        stats = {
+            "Best": 0,
+            "Excellent": 0,
+            "Good": 0,
+            "Inaccuracy": 0,
+            "Mistake": 0,
+            "Blunder": 0,
+        }
+
+        player_moves = [move for move in analysis if move["color"] == player_color]
+        accuracy = compute_player_accuracy(player_moves)
+
+        for move in player_moves:
+            stats[move["classification"]] += 1
+
+        if os.path.exists(coach_filename) and analysis and "explanation" in analysis[0]:
+            with open(coach_filename) as f:
+                coach = json.load(f)
+        else:
+            coach = generate_coach_report(analysis, stats, accuracy, game_meta)
+            explanations = coach.get("move_explanations", [])
+
+            for i, move in enumerate(analysis):
+                if i < len(explanations) and explanations[i]:
+                    move["explanation"] = explanations[i]
+                else:
+                    move["explanation"] = (
+                        move["classification"] + " move (" + move["move"]
+                        + "). Engine preferred " + move["best_move"] + "."
+                    )
+
+            if coach.get("ai_available"):
+                with open(filename, "w") as f:
+                    json.dump(analysis, f)
+                with open(coach_filename, "w") as f:
+                    json.dump(coach, f)
+
+        return render_template(
+            "analysis.html",
+            analysis=analysis,
+            stats=stats,
+            accuracy=accuracy,
+            coach=coach,
+            player_color=player_color.lower(),
+            game_meta=game_meta
+        )
+
+    return redirect("/games")
+
+
+@app.route("/scout", methods=["GET", "POST"])
+def scout_games():
+    username = session.get("chess_username")
+    if not username:
+        return redirect("/")
+
+    games = get_recent_games(username)
+    if not games:
+        return redirect("/")
+
+    sample = games[:25]
+    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
+    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
+    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
+    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_steps_{safe_latest}.json")
+
+    if os.path.exists(cache_path):
+        with open(cache_path) as f:
+            report = json.load(f)
+    else:
+        report = generate_scouting_report(username, sample)
+        if report.get("ai_available"):
+            with open(cache_path, "w") as f:
+                json.dump(report, f)
+
+    return render_template(
+        "scout.html",
+        username=username,
+        game_count=len(sample),
+        report=report
+    )
+
+
 @app.route("/puzzles")
 def puzzles_page():
     username = session.get("chess_username")
@@ -1367,6 +1215,7 @@ def puzzles_page():
         recommended_count=len(recommended),
         scout_summary=scout_summary
     )
+
 
 if __name__ == "__main__":
     app.run(debug=True)
