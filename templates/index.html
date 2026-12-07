@@ -2,229 +2,201 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <title>Chessalyze</title>
+    <title>Chessalyze - AI Chess Coach &amp; Game Analyzer</title>
+    <style>
+        .ui-icon {
+            width: 16px;
+            height: 16px;
+            vertical-align: middle;
+            flex-shrink: 0;
+        }
+        .hero-card {
+            max-width: 780px;
+            margin: 32px auto;
+            background: linear-gradient(135deg, #161920, #111318);
+            border: 1px solid #2b313d;
+            border-radius: 16px;
+            padding: 32px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+            text-align: center;
+        }
+        .search-row {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        .search-input {
+            width: 280px;
+            background: #1e232d;
+            border: 1px solid #383e4a;
+            color: #fff;
+            border-radius: 10px;
+            padding: 11px 14px;
+            font-size: 0.95rem;
+        }
+        .search-input:focus {
+            outline: none;
+            border-color: #64dee9;
+        }
+        .action-btn {
+            background: #64dee9;
+            color: #0d0d0d;
+            border: none;
+            border-radius: 10px;
+            padding: 11px 18px;
+            font-weight: 700;
+            font-size: 0.92rem;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .action-btn.secondary {
+            background: #20232a;
+            color: #fff;
+            border: 1px solid #383e4a;
+        }
+        .action-btn.secondary:hover {
+            border-color: #64dee9;
+            color: #64dee9;
+        }
+        .profile-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 16px;
+            background: #1b1e25;
+            border: 1px solid #2e333e;
+            border-radius: 12px;
+            padding: 18px 22px;
+            margin-top: 22px;
+            text-align: left;
+        }
+        .profile-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .profile-avatar {
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            border: 2px solid #64dee9;
+            object-fit: cover;
+        }
+        .quick-links-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-top: 20px;
+        }
+        @media (max-width: 680px) {
+            .quick-links-grid { grid-template-columns: 1fr; }
+        }
+        .feature-tile {
+            background: #181b22;
+            border: 1px solid #2b303b;
+            border-radius: 12px;
+            padding: 16px;
+            text-decoration: none;
+            color: #fff;
+            text-align: left;
+            transition: 0.15s ease;
+        }
+        .feature-tile:hover {
+            border-color: #64dee9;
+            transform: translateY(-2px);
+        }
+    </style>
 </head>
 <body>
+    <nav>
+        <a href="/" class="active">Home</a>
+        <a href="/games">Games</a>
+        <a href="/scout">25-Game Scout</a>
+        <a href="/puzzles">Puzzles</a>
+    </nav>
 
-    <!-- Left Sidebar Navigation -->
-    <!-- On index.html -->
-<nav>
-    <a href="/" class="active" >Home</a>
-    <a href="/games">Games</a>
-    <a href="/scout">25-Game Scout</a>
-    <a href="/puzzles" >Puzzles</a>
-</nav>
-
-
-    <!-- Main Page Wrapper (Clears the 250px Sidebar) -->
     <div class="page-wrapper">
         <header class="top-header">
             <div class="brand">
                 <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
                 <h1>Chessalyze</h1>
             </div>
-
-            <div class="auth-controls">
-                {% if session.get('user') %}
-                    <div class="user-pill">
-                        <img src="{{ session['user']['picture'] }}" alt="Profile" class="user-avatar">
-                        <span class="user-name">{{ session['user']['name'] }}</span>
-                    </div>
-                    <a href="/logout" class="logout-btn">Log out</a>
-                {% else %}
-                    <div id="g_id_onload"
-                         data-client_id="{{ google_client_id }}"
-                         data-context="signin"
-                         data-ux_mode="popup"
-                         data-callback="handleCredentialResponse"
-                         data-auto_prompt="false">
-                    </div>
-
-                    <div class="g_id_signin"
-                         data-type="standard"
-                         data-shape="rectangular"
-                         data-theme="filled_black"
-                         data-text="continue_with"
-                         data-size="medium"
-                         data-logo_alignment="left">
-                    </div>
-                {% endif %}
-            </div>
         </header>
 
-        {% if not username %}
-        <!-- Landing Page: Centered Hero Headline + Form on Left, Rotating Feature Slideshow on Right -->
-        <main class="landing-wrapper">
-            <h2 class="hero-headline">Master Every Move You Play</h2>
+        <div style="padding: 0 20px;">
+            <div class="hero-card">
+                <h2 style="margin:0 0 8px 0; font-size:1.7rem; color:#fff;">Turn Your Chess.com Games Into an Elo Roadmap</h2>
+                <p style="margin:0; color:#94a3b8; font-size:0.98rem;">
+                    Analyze mistakes move-by-move, build a 4-step ordered Elo curriculum from your last 25 games, and drill personalized tactics.
+                </p>
 
-            <div class="landing-columns">
-                <!-- Left Side: Username Form -->
-                <section class="form-panel">
-                    <form method="POST" action="/" class="search-form">
-                        <label for="username">Chess.com Username</label>
-                        <input type="text" id="username" name="username" placeholder="e.g. MagnusCarlsen" required>
-                        <button type="submit">Fetch Recent Games</button>
-                    </form>
-                </section>
-
-                <!-- Right Side: Rotating Feature Slideshow -->
-                <section class="slideshow-panel">
-                    <div class="slideshow-container">
-                        <div class="feature-slide active">
-                            <span class="card-tag">Engine</span>
-                            <h3>Stockfish Evaluation</h3>
-                            <p>Move-by-move centipawn loss analysis, accuracy scoring, and optimal engine suggestions for every position.</p>
-                        </div>
-
-                        <div class="feature-slide">
-                            <span class="card-tag">AI Coach</span>
-                            <h3>Gemini Coach Reports</h3>
-                            <p>Automated post-game breakdowns highlighting your key strengths, recurring weaknesses, and custom training drills.</p>
-                        </div>
-
-                        <div class="feature-slide">
-                            <span class="card-tag">Visuals</span>
-                            <h3>Interactive Eval Graph</h3>
-                            <p>Track momentum swings across the entire match with color-coded move classifications and a live evaluation bar.</p>
-                        </div>
-
-                        <div class="feature-slide">
-                            <span class="card-tag">History</span>
-                            <h3>50-Game Import</h3>
-                            <p>Instantly pull your latest 50 rapid, blitz, and bullet games directly from Chess.com with a single click.</p>
-                        </div>
-
-                        <!-- Slideshow Indicator Dots -->
-                        <div class="slide-dots">
-                            <button type="button" class="dot active" data-index="0" aria-label="Slide 1"></button>
-                            <button type="button" class="dot" data-index="1" aria-label="Slide 2"></button>
-                            <button type="button" class="dot" data-index="2" aria-label="Slide 3"></button>
-                            <button type="button" class="dot" data-index="3" aria-label="Slide 4"></button>
-                        </div>
-                    </div>
-                </section>
-            </div>
-        </main>
-
-        {% else %}
-        <!-- Player Profile & Past 50 Games View -->
-        <main class="profile-layout">
-            <div class="profile-left">
-                <form method="POST" action="/" class="search-form">
-                    <label for="username">Search Another Player</label>
-                    <input type="text" id="username" name="username" placeholder="Enter username..." required>
-                    <button type="submit">Search</button>
+                {% if not username %}
+                <form method="POST" action="/" class="search-row">
+                    <input type="text" name="username" class="search-input" placeholder="Enter Chess.com username..." required>
+                    <button type="submit" class="action-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                        <span>Load Profile</span>
+                    </button>
                 </form>
-
-                <div class="profile-card">
-                    <img src="{{ avatar }}" alt="{{ username }}'s Avatar" class="profile-avatar">
-                    
-                    <div class="profile-header">
-                        {% if title %}
-                            <span class="chess-title">{{ title }}</span>
-                        {% endif %}
-                        <h2 class="profile-name">{{ username }}</h2>
-                    </div>
-
-                    <p class="profile-location">{{ location }}</p>
-
-                    <div class="profile-stats">
-                        <div class="stat-item">
-                            <span class="stat-value">{{ followers }}</span>
-                            <span class="stat-label">Followers</span>
-                        </div>
-                        <div class="stat-item">
-                            <span class="stat-value">{{ games|length }}</span>
-                            <span class="stat-label">Games Loaded</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="features-panel">
-                <div class="section-header">
-                    <h2>Past {{ games|length }} Games</h2>
-                </div>
-        <form action="/scout" method="POST" onsubmit="const btn = this.querySelector('button'); btn.disabled = true; btn.textContent = '⏳ Building 25-Game Walkthrough...';">
-    <button type="submit" class="scout-btn">
-        ✨ AI Coach: Scout My Last 25 Games
-    </button>
-</form>
-
-                <div class="feature-grid">
-                    {% for game in games %}
-                    <div class="feature-card">
-                        <div class="card-top">
-                            <span class="card-tag">{{ game.time_class }}</span>
-                            <span class="game-result {{ 'result-win' if game.result == 'win' else 'result-loss' }}">
-                                {{ game.result }}
-                            </span>
-                        </div>
-
+                {% else %}
+                <div class="profile-banner">
+                    <div class="profile-left">
+                        <img src="{{ avatar }}" alt="{{ username }}" class="profile-avatar">
                         <div>
-                            <h3>vs. {{ game.opponent }}</h3>
-                            <p class="opponent-rating">Rating: {{ game.opponent_rating }}</p>
+                            <div style="font-size:1.2rem; font-weight:800; color:#fff;">
+                                {% if title %}<span style="background:#f59e0b; color:#000; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:6px;">{{ title }}</span>{% endif %}
+                                {{ username }}
+                            </div>
+                            <div style="font-size:0.85rem; color:#94a3b8; margin-top:3px;">
+                                {{ location }} · {{ followers }} followers · {{ games | length }} recent games loaded
+                            </div>
                         </div>
-
-                       <form action="/analyze" method="POST">
-    <input type="hidden" name="uuid" value="{{ game.uuid or loop.index }}">
-    <input type="hidden" name="pgn" value="{{ game.pgn }}">
-    <button type="submit">Analyze</button>
-</form>
                     </div>
-                    {% endfor %}
+                    <form method="POST" action="/switch-player" style="margin:0;">
+                        <button type="submit" class="action-btn secondary">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
+                            <span>Switch Player</span>
+                        </button>
+                    </form>
                 </div>
+
+                <div class="quick-links-grid">
+                    <a href="/scout" class="feature-tile">
+                        <div style="display:flex; align-items:center; gap:8px; color:#64dee9; font-weight:700; margin-bottom:6px;">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                            <span>25-Game Scout</span>
+                        </div>
+                        <div style="font-size:0.85rem; color:#94a3b8;">Ordered 4-lesson Elo roadmap tailored to your recent games.</div>
+                    </a>
+
+                    <a href="/games" class="feature-tile">
+                        <div style="display:flex; align-items:center; gap:8px; color:#4ade80; font-weight:700; margin-bottom:6px;">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                            <span>Game Review</span>
+                        </div>
+                        <div style="font-size:0.85rem; color:#94a3b8;">Inspect accuracy, blunders, and engine lines move-by-move.</div>
+                    </a>
+
+                    <a href="/puzzles" class="feature-tile">
+                        <div style="display:flex; align-items:center; gap:8px; color:#fbbf24; font-weight:700; margin-bottom:6px;">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            <span>Tactics Trainer</span>
+                        </div>
+                        <div style="font-size:0.85rem; color:#94a3b8;">Drill forks, pins, back-rank mates, and endgame breakthroughs.</div>
+                    </a>
+                </div>
+                {% endif %}
             </div>
-        </main>
-        {% endif %}
+        </div>
     </div>
-
-    <script>
-        function handleCredentialResponse(response) {
-            fetch("/auth/google", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ credential: response.credential })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.status === "ok") {
-                    window.location.reload();
-                } else {
-                    alert("Google login failed. Please try again.");
-                }
-            });
-        }
-
-        // Auto-Rotating Feature Slideshow
-        const slides = document.querySelectorAll(".feature-slide");
-        const dots = document.querySelectorAll(".slide-dots .dot");
-
-        if (slides.length > 0) {
-            let currentSlide = 0;
-
-            function showSlide(index) {
-                slides.forEach(s => s.classList.remove("active"));
-                dots.forEach(d => d.classList.remove("active"));
-                currentSlide = (index + slides.length) % slides.length;
-                slides[currentSlide].classList.add("active");
-                dots[currentSlide].classList.add("active");
-            }
-
-            let slideInterval = setInterval(() => showSlide(currentSlide + 1), 4000);
-
-            dots.forEach(dot => {
-                dot.addEventListener("click", () => {
-                    clearInterval(slideInterval);
-                    showSlide(parseInt(dot.dataset.index, 10));
-                    slideInterval = setInterval(() => showSlide(currentSlide + 1), 4000);
-                });
-            });
-        }
-    </script>
 </body>
 </html>
