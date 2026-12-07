@@ -8,6 +8,32 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
     <title>Ordered Elo Roadmap - Chessalyze</title>
     <style>
+        .ui-icon {
+            width: 16px;
+            height: 16px;
+            vertical-align: middle;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+        .ui-icon-sm {
+            width: 13px;
+            height: 13px;
+            vertical-align: middle;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+        .ui-icon-lg {
+            width: 20px;
+            height: 20px;
+            vertical-align: middle;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+        .inline-flex-row {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
         .elo-goal-card {
             max-width: 1120px;
             margin: 18px auto 0 auto;
@@ -125,7 +151,7 @@
         .lesson-status-pill {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
+            gap: 7px;
             padding: 5px 12px;
             border-radius: 999px;
             font-size: 0.8rem;
@@ -206,7 +232,9 @@
             cursor: pointer;
             text-decoration: none;
             font-size: 0.88rem;
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
         }
         .scout-btn:hover { border-color: #64dee9; color: #64dee9; }
         .scout-btn.primary {
@@ -215,12 +243,14 @@
             border-color: #64dee9;
             font-weight: 700;
         }
+        .scout-btn.primary:hover { color: #0d0d0d; opacity: 0.92; }
         .scout-btn.success {
             background: #22c55e;
             color: #052e16;
             border-color: #22c55e;
             font-weight: 800;
         }
+        .scout-btn.success:hover { color: #052e16; opacity: 0.92; }
         .sq-highlight {
             box-shadow: inset 0 0 0 4px rgba(100, 222, 233, 0.85);
         }
@@ -255,39 +285,47 @@
                         </div>
                         <div style="font-size:1.3rem; font-weight:800; color:#fff; margin-top:2px;">
                             Current Rating: <span style="color:#64dee9;" id="liveRatingText">{{ safe_live_rating }}</span>
-                            → Goal: <span style="color:#4ade80;" id="goalRatingText">{{ report.suggested_target_elo | default(safe_live_rating + 100) }}</span>
+                            &rarr; Goal: <span style="color:#4ade80;" id="goalRatingText">{{ report.suggested_target_elo | default(safe_live_rating + 100) }}</span>
                         </div>
                     </div>
 
                     <div class="elo-controls">
                         <label for="targetEloInput" style="font-size:0.85rem; color:#cbd5e1; font-weight:600;">Target Elo:</label>
                         <input type="number" id="targetEloInput" class="elo-input" step="50" min="300" max="3200">
-                        <a href="/scout?refresh=1&stage={{ active_stage }}" class="scout-btn" id="refreshGamesLink">🔄 Check New Games</a>
-                        <a href="/puzzles" class="scout-btn primary">Practice Tactics ▶</a>
+                        <a href="/scout?refresh=1&stage={{ active_stage }}" class="scout-btn" id="refreshGamesLink">
+                            <img src="{{ url_for('static', filename='icons/refresh.svg') }}" alt="" class="ui-icon">
+                            <span>Check New Games</span>
+                        </a>
+                        <a href="/puzzles" class="scout-btn primary">
+                            <span>Practice Tactics</span>
+                            <img src="{{ url_for('static', filename='icons/arrow-right.svg') }}" alt="" class="ui-icon">
+                        </a>
                     </div>
                 </div>
 
                 <div class="elo-bar-track">
                     <div class="elo-bar-fill" id="eloProgressFill"></div>
                 </div>
-                <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#94a3b8; margin-top:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:#94a3b8; margin-top:6px;">
                     <span id="lessonsCompletedSummary">0 / 4 Ordered Lessons Completed</span>
-                    <span id="eloRemainingLabel">Calculating...</span>
+                    <span id="eloRemainingLabel" class="inline-flex-row">Calculating...</span>
                 </div>
             </div>
 
             <!-- Auto-Appears When All 4 Lessons Are Done & Rating < Target Elo -->
             <div class="stage-next-banner" id="nextStageBanner">
                 <div>
-                    <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline">
-                        🎉 Stage {{ active_stage }} Lessons Completed!
+                    <div style="font-size:1.05rem; font-weight:800; color:#fff;" id="nextStageHeadline" class="inline-flex-row">
+                        <img src="{{ url_for('static', filename='icons/trophy.svg') }}" alt="" class="ui-icon-lg">
+                        <span>Stage {{ active_stage }} Lessons Completed!</span>
                     </div>
                     <div style="font-size:0.88rem; color:#cbd5e1; margin-top:3px;" id="nextStageSubtext">
                         You're still climbing toward your target rating. Generate 4 deeper, next-level lessons from your latest games.
                     </div>
                 </div>
                 <button type="button" class="scout-btn success" id="generateNextStageBtn">
-                    🚀 Generate Stage {{ active_stage + 1 }} Lessons
+                    <img src="{{ url_for('static', filename='icons/rocket.svg') }}" alt="" class="ui-icon">
+                    <span>Generate Stage {{ active_stage + 1 }} Lessons</span>
                 </button>
             </div>
         </div>
@@ -306,7 +344,10 @@
                 <div class="ordered-steps-bar" id="orderedStepsBar"></div>
 
                 <div id="lessonContainer">
-                    <span class="lesson-status-pill pill-active" id="lessonStatusPill">Lesson 1 of 4 · Current Step</span>
+                    <span class="lesson-status-pill pill-active" id="lessonStatusPill">
+                        <img src="{{ url_for('static', filename='icons/target.svg') }}" alt="" class="ui-icon-sm">
+                        <span>Lesson 1 of 4 · Current Step</span>
+                    </span>
                     <h2 id="lessonTitle" style="margin:4px 0 6px 0; color:#fff;">Loading ordered curriculum...</h2>
                     <p id="lessonMeta" style="margin:0 0 10px 0; color:#94a3b8; font-size:0.9rem;"></p>
 
@@ -336,8 +377,14 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
                         <span style="font-size:0.85rem; color:#4ade80; font-weight:600;" id="eloImpactText"></span>
                         <div style="display:flex; gap:8px;">
-                            <button type="button" class="scout-btn" id="toggleCompleteBtn">✓ Complete Lesson</button>
-                            <button type="button" class="scout-btn primary" id="nextLessonBtn">Next Lesson ▶</button>
+                            <button type="button" class="scout-btn" id="toggleCompleteBtn">
+                                <img src="{{ url_for('static', filename='icons/check.svg') }}" alt="" class="ui-icon">
+                                <span>Complete Lesson</span>
+                            </button>
+                            <button type="button" class="scout-btn primary" id="nextLessonBtn">
+                                <span>Next Lesson</span>
+                                <img src="{{ url_for('static', filename='icons/arrow-right.svg') }}" alt="" class="ui-icon">
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -347,6 +394,19 @@
 
     <script id="scout-data" type="application/json">{{ report | tojson }}</script>
     <script id="scout-meta" type="application/json">{"username": "{{ username }}", "liveRating": {{ safe_live_rating }}, "stage": {{ active_stage }}}</script>
+    <script id="scout-icons" type="application/json">
+    {
+        "trophy": "{{ url_for('static', filename='icons/trophy.svg') }}",
+        "rocket": "{{ url_for('static', filename='icons/rocket.svg') }}",
+        "checkCircle": "{{ url_for('static', filename='icons/check-circle.svg') }}",
+        "target": "{{ url_for('static', filename='icons/target.svg') }}",
+        "lock": "{{ url_for('static', filename='icons/lock.svg') }}",
+        "check": "{{ url_for('static', filename='icons/check.svg') }}",
+        "undo": "{{ url_for('static', filename='icons/undo.svg') }}",
+        "hourglass": "{{ url_for('static', filename='icons/hourglass.svg') }}",
+        "alert": "{{ url_for('static', filename='icons/alert-triangle.svg') }}"
+    }
+    </script>
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
@@ -360,6 +420,12 @@
     <script>
         let report = JSON.parse(document.getElementById("scout-data").textContent || "{}");
         const meta = JSON.parse(document.getElementById("scout-meta").textContent || '{"username":"player","liveRating":1000,"stage":1}');
+        const ICONS = JSON.parse(document.getElementById("scout-icons").textContent || "{}");
+
+        function iconHtml(src, cls = "ui-icon") {
+            return `<img src="${src}" alt="" class="${cls}">`;
+        }
+
         let currentStage = report.stage || meta.stage || 1;
         let liveRating = meta.liveRating;
         let lessons = report.lessons || [];
@@ -416,9 +482,12 @@
 
             document.getElementById("eloProgressFill").style.width = pct + "%";
             const gap = targetRating - liveRating;
-            document.getElementById("eloRemainingLabel").textContent = gap <= 0
-                ? "🎉 Target Elo Reached! Raise your goal to keep climbing."
-                : `${gap} Elo points remaining to reach ${targetRating}`;
+            const remainingEl = document.getElementById("eloRemainingLabel");
+            if (gap <= 0) {
+                remainingEl.innerHTML = `${iconHtml(ICONS.trophy, "ui-icon-sm")} <span>Target Elo Reached! Raise your goal to keep climbing.</span>`;
+            } else {
+                remainingEl.textContent = `${gap} Elo points remaining to reach ${targetRating}`;
+            }
 
             const doneCount = lessons.filter((l, i) => isLessonCompleted(l, i)).length;
             document.getElementById("lessonsCompletedSummary").textContent =
@@ -427,12 +496,12 @@
             const bannerEl = document.getElementById("nextStageBanner");
             if (lessons.length > 0 && doneCount === lessons.length && liveRating < targetRating) {
                 bannerEl.style.display = "flex";
-                document.getElementById("nextStageHeadline").textContent =
-                    `🎉 All ${lessons.length} Lessons in Stage ${currentStage} Completed!`;
+                document.getElementById("nextStageHeadline").innerHTML =
+                    `${iconHtml(ICONS.trophy, "ui-icon-lg")} <span>All ${lessons.length} Lessons in Stage ${currentStage} Completed!</span>`;
                 document.getElementById("nextStageSubtext").textContent =
                     `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Generate Stage ${currentStage + 1} with 4 deeper lessons to close the gap.`;
-                document.getElementById("generateNextStageBtn").textContent =
-                    `🚀 Generate Stage ${currentStage + 1} Lessons`;
+                document.getElementById("generateNextStageBtn").innerHTML =
+                    `${iconHtml(ICONS.rocket)} <span>Generate Stage ${currentStage + 1} Lessons</span>`;
             } else {
                 bannerEl.style.display = "none";
             }
@@ -455,10 +524,18 @@
                     + (done ? " completed" : "")
                     + (!unlocked ? " locked" : "");
 
-                const badge = done ? "✅" : (unlocked ? `Step ${idx + 1}` : `🔒 Step ${idx + 1}`);
+                let badgeHtml = "";
+                if (done) {
+                    badgeHtml = `${iconHtml(ICONS.checkCircle, "ui-icon-sm")} <span>Done</span>`;
+                } else if (unlocked) {
+                    badgeHtml = `<span>Step ${idx + 1}</span>`;
+                } else {
+                    badgeHtml = `${iconHtml(ICONS.lock, "ui-icon-sm")} <span>Step ${idx + 1}</span>`;
+                }
+
                 btn.innerHTML = `
-                    <div style="font-size:0.74rem; color:${done ? '#4ade80' : '#64dee9'};">${badge} · ${lesson.phase}</div>
-                    <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${lesson.title}</div>
+                    <div class="inline-flex-row" style="font-size:0.74rem; color:${done ? '#4ade80' : '#64dee9'};">${badgeHtml} <span>· ${lesson.phase}</span></div>
+                    <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px;">${lesson.title}</div>
                 `;
                 btn.addEventListener("click", () => selectLesson(idx));
                 barEl.appendChild(btn);
@@ -490,13 +567,13 @@
             const pill = document.getElementById("lessonStatusPill");
             if (done) {
                 pill.className = "lesson-status-pill pill-done";
-                pill.textContent = `✅ Lesson ${idx + 1} of ${lessons.length} · Completed`;
+                pill.innerHTML = `${iconHtml(ICONS.checkCircle, "ui-icon-sm")} <span>Lesson ${idx + 1} of ${lessons.length} · Completed</span>`;
             } else if (unlocked) {
                 pill.className = "lesson-status-pill pill-active";
-                pill.textContent = `🎯 Lesson ${idx + 1} of ${lessons.length} · Current Step`;
+                pill.innerHTML = `${iconHtml(ICONS.target, "ui-icon-sm")} <span>Lesson ${idx + 1} of ${lessons.length} · Current Step</span>`;
             } else {
                 pill.className = "lesson-status-pill pill-locked";
-                pill.textContent = `🔒 Lesson ${idx + 1} of ${lessons.length} · Complete Lesson ${idx} First (Previewing)`;
+                pill.innerHTML = `${iconHtml(ICONS.lock, "ui-icon-sm")} <span>Lesson ${idx + 1} of ${lessons.length} · Complete Lesson ${idx} First (Previewing)</span>`;
             }
 
             document.getElementById("lessonTitle").textContent = `${idx + 1}. ${lesson.phase}: ${lesson.title}`;
@@ -524,7 +601,9 @@
             });
 
             document.getElementById("eloImpactText").textContent = lesson.elo_impact || "+25–40 Elo Impact";
-            document.getElementById("toggleCompleteBtn").textContent = done ? "↺ Mark Incomplete" : "✓ Complete Lesson";
+            document.getElementById("toggleCompleteBtn").innerHTML = done
+                ? `${iconHtml(ICONS.undo)} <span>Mark Incomplete</span>`
+                : `${iconHtml(ICONS.check)} <span>Complete Lesson</span>`;
             document.getElementById("boardCaption").textContent =
                 `Game #${lesson.game_number} vs ${lesson.opponent} — Move ${lesson.move_number}: ${lesson.move_san}`;
 
@@ -582,7 +661,7 @@
         document.getElementById("generateNextStageBtn").addEventListener("click", async () => {
             const btn = document.getElementById("generateNextStageBtn");
             btn.disabled = true;
-            btn.textContent = `⏳ Building Stage ${currentStage + 1} Curriculum...`;
+            btn.innerHTML = `${iconHtml(ICONS.hourglass)} <span>Building Stage ${currentStage + 1} Curriculum...</span>`;
 
             lessons.forEach(l => { if (l.title) completedTitles.add(l.title); });
             saveState(getStageCompletedSet());
@@ -605,10 +684,10 @@
                     lessons = report.lessons;
                     selectLesson(0);
                 } else {
-                    btn.textContent = "⚠️ Could not generate next stage — try again";
+                    btn.innerHTML = `${iconHtml(ICONS.alert)} <span>Could not generate next stage — try again</span>`;
                 }
             } catch (err) {
-                btn.textContent = "⚠️ Network error — try again";
+                btn.innerHTML = `${iconHtml(ICONS.alert)} <span>Network error — try again</span>`;
             } finally {
                 btn.disabled = false;
             }
