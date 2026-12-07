@@ -6,33 +6,213 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
-    <title>Tactics Puzzles - Chessalyze</title>
+    <title>Tactics Path & Levels - Chessalyze</title>
     <style>
         .ui-icon {
             width: 16px;
             height: 16px;
             vertical-align: middle;
             flex-shrink: 0;
+            display: inline-block;
         }
-        .puzzle-layout {
+        .ui-icon-lg {
+            width: 22px;
+            height: 22px;
+            vertical-align: middle;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+        .stats-ribbon {
+            max-width: 1140px;
+            margin: 18px auto 0 auto;
+            background: linear-gradient(135deg, #161920, #111318);
+            border: 1px solid #2b313d;
+            border-radius: 14px;
+            padding: 16px 22px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+        .stat-pills {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .stat-chip {
+            background: #1d212b;
+            border: 1px solid #303644;
+            border-radius: 999px;
+            padding: 7px 14px;
+            font-weight: 800;
+            font-size: 0.86rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #fff;
+        }
+        .xp-progress-wrap {
+            flex: 1;
+            min-width: 220px;
+            max-width: 340px;
+        }
+        .xp-track {
+            width: 100%;
+            height: 10px;
+            background: #252a36;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 6px;
+        }
+        .xp-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #f59e0b, #22c55e);
+            border-radius: 999px;
+            transition: width 0.35s ease;
+        }
+
+        .puzzles-grid {
             display: grid;
-            grid-template-columns: minmax(340px, 460px) 1fr;
-            gap: 26px;
-            max-width: 1060px;
-            margin: 24px auto;
+            grid-template-columns: 320px minmax(340px, 450px) 1fr;
+            gap: 22px;
+            max-width: 1140px;
+            margin: 22px auto;
             padding: 0 20px;
             align-items: start;
         }
-        @media (max-width: 880px) {
-            .puzzle-layout { grid-template-columns: 1fr; }
+        @media (max-width: 1040px) {
+            .puzzles-grid { grid-template-columns: 1fr; }
         }
+
         .card-box {
             background: #151820;
             border: 1px solid #2a2f3b;
             border-radius: 14px;
             padding: 20px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
         }
+
+        /* Duolingo / Chess.com Winding Tactical Path */
+        .path-scroll {
+            max-height: 540px;
+            overflow-y: auto;
+            padding: 8px 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+        .level-divider {
+            width: 100%;
+            background: linear-gradient(90deg, rgba(100, 222, 233, 0.14), rgba(168, 85, 247, 0.14));
+            border: 1px solid #2f3746;
+            border-radius: 10px;
+            padding: 9px 12px;
+            margin: 6px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #64dee9;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .path-node-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            position: relative;
+        }
+        .path-node-btn {
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            border: 4px solid #333a48;
+            background: #1f2430;
+            color: #fff;
+            font-weight: 900;
+            font-size: 1rem;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 0 #11141c;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+            position: relative;
+        }
+        .path-node-btn:hover {
+            transform: translateY(-2px);
+        }
+        .path-node-btn.solved {
+            background: #166534;
+            border-color: #22c55e;
+            box-shadow: 0 6px 0 #14532d;
+        }
+        .path-node-btn.current {
+            background: #0e7490;
+            border-color: #64dee9;
+            box-shadow: 0 6px 0 #155e75, 0 0 0 6px rgba(100, 222, 233, 0.18);
+        }
+        .path-node-btn.locked {
+            background: #181b22;
+            border-color: #2a2f3b;
+            color: #64748b;
+            box-shadow: 0 5px 0 #0f1116;
+        }
+        .path-node-label {
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: #cbd5e1;
+            margin-top: 6px;
+            text-align: center;
+            max-width: 170px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .offset-left { transform: translateX(-34px); }
+        .offset-center { transform: translateX(0px); }
+        .offset-right { transform: translateX(34px); }
+
         #puzzleBoard { width: 100%; }
+
+        .source-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 800;
+            background: rgba(168, 85, 247, 0.16);
+            color: #d8b4fe;
+            border: 1px solid rgba(168, 85, 247, 0.45);
+        }
+        .source-pill.game-source {
+            background: rgba(100, 222, 233, 0.16);
+            color: #64dee9;
+            border-color: rgba(100, 222, 233, 0.45);
+        }
+        .status-banner {
+            padding: 12px 14px;
+            border-radius: 10px;
+            margin: 14px 0;
+            font-weight: 600;
+            font-size: 0.92rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #1d212b;
+            border: 1px solid #303644;
+            color: #e2e8f0;
+        }
         .puz-btn {
             background: #20232a;
             color: #fff;
@@ -53,19 +233,7 @@
             border-color: #64dee9;
             font-weight: 700;
         }
-        .status-banner {
-            padding: 12px 14px;
-            border-radius: 10px;
-            margin: 14px 0;
-            font-weight: 600;
-            font-size: 0.92rem;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: #1d212b;
-            border: 1px solid #303644;
-            color: #e2e8f0;
-        }
+        .puz-btn.primary:hover { color: #0d0d0d; opacity: 0.92; }
     </style>
 </head>
 <body>
@@ -80,21 +248,78 @@
         <header class="top-header">
             <div class="brand">
                 <img src="{{ url_for('static', filename='chessalyzelogo.png') }}" alt="Logo" class="site-logo">
-                <h1>Tactics Trainer</h1>
+                <h1>Tactical Path &amp; Levels{% if username %} · {{ username }}{% endif %}</h1>
             </div>
         </header>
 
-        <div class="puzzle-layout">
+        <!-- Top XP, Level, Streak & Game-Puzzles Ribbon -->
+        <div style="padding: 0 20px;">
+            <div class="stats-ribbon">
+                <div class="stat-pills">
+                    <div class="stat-chip" style="border-color:#f59e0b; color:#fbbf24;">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span id="xpTotalText">0 XP</span>
+                    </div>
+
+                    <div class="stat-chip" style="border-color:#64dee9; color:#64dee9;">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#64dee9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                        <span id="playerLevelText">Level 1</span>
+                    </div>
+
+                    <div class="stat-chip" style="border-color:#22c55e; color:#4ade80;">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                        <span id="streakText">0 Streak</span>
+                    </div>
+
+                    {% if recommended_count and recommended_count > 0 %}
+                    <div class="stat-chip" style="border-color:#a855f7; color:#d8b4fe;">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#d8b4fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                        <span>{{ recommended_count }} From Your Games</span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="xp-progress-wrap">
+                    <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:#94a3b8; font-weight:700;">
+                        <span id="xpLevelProgressLabel">0 / 100 XP to Level 2</span>
+                        <span id="solvedCountLabel">0 Solved</span>
+                    </div>
+                    <div class="xp-track">
+                        <div class="xp-fill" id="xpFillBar"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="puzzles-grid">
+            <!-- Left: Duolingo / Chess.com Winding Level Path -->
+            <div class="card-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <strong style="color:#fff; font-size:0.98rem;">Tactics Path</strong>
+                    <span style="font-size:0.78rem; color:#94a3b8;" id="pathCountTag">0 Levels</span>
+                </div>
+                <div class="path-scroll" id="tacticalPathContainer"></div>
+                <button type="button" class="puz-btn" id="unlockMoreLevelsBtn" style="width:100%; justify-content:center; margin-top:12px;">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#64dee9" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+                    <span>Unlock Next Level (+6 Puzzles)</span>
+                </button>
+            </div>
+
+            <!-- Middle: Interactive Puzzle Board -->
             <div class="card-box">
                 <div id="puzzleBoard"></div>
             </div>
 
+            <!-- Right: Active Puzzle Details & Controls -->
             <div class="card-box">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                    <span id="puzzleThemeBadge" style="color:#64dee9; font-weight:800; font-size:0.82rem; text-transform:uppercase;">Tactical Theme</span>
-                    <span id="puzzleRatingBadge" style="color:#94a3b8; font-size:0.85rem; font-weight:700;">Rating: 1200</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                    <span class="source-pill" id="puzzleSourceBadge">Verified Tactics</span>
+                    <span id="puzzleRatingBadge" style="color:#94a3b8; font-size:0.84rem; font-weight:700;">Rating: 1200 · +25 XP</span>
                 </div>
 
+                <div style="font-size:0.8rem; font-weight:800; color:#64dee9; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;" id="levelStepHeader">
+                    Level 1 · Step 1
+                </div>
                 <h2 id="puzzleTitle" style="margin:0 0 6px 0; color:#fff;">Loading puzzle...</h2>
                 <p id="puzzleSubtitle" style="margin:0 0 12px 0; color:#94a3b8; font-size:0.92rem;"></p>
 
@@ -107,14 +332,14 @@
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button type="button" class="puz-btn" id="hintBtn">
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
-                        <span>Show Hint</span>
+                        <span>Hint (-5 XP)</span>
                     </button>
                     <button type="button" class="puz-btn" id="retryBtn">
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
                         <span>Retry</span>
                     </button>
                     <button type="button" class="puz-btn primary" id="nextPuzzleBtn">
-                        <span>Next Puzzle</span>
+                        <span>Next Step</span>
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                     </button>
                 </div>
@@ -123,34 +348,160 @@
     </div>
 
     <script id="puzzles-data" type="application/json">{{ puzzles | default([]) | tojson }}</script>
+    <script id="puzzles-user" type="application/json">{"username": "{{ username or 'guest' }}"}</script>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
-        const puzzles = JSON.parse(document.getElementById("puzzles-data").textContent || "[]");
+        let puzzles = JSON.parse(document.getElementById("puzzles-data").textContent || "[]");
+        const pUser = JSON.parse(document.getElementById("puzzles-user").textContent || '{"username":"guest"}');
+        const storeKey = "chessalyze_puzzle_path_" + pUser.username.toLowerCase();
+
+        let state = { xp: 0, streak: 0, solvedIds: [] };
+        try {
+            const parsed = JSON.parse(localStorage.getItem(storeKey) || "{}");
+            state.xp = parsed.xp || 0;
+            state.streak = parsed.streak || 0;
+            state.solvedIds = parsed.solvedIds || [];
+        } catch (e) {}
+
+        let solvedSet = new Set(state.solvedIds);
         let idx = 0;
         let stepIdx = 0;
+        let usedHintThisPuzzle = false;
         let game = null;
         let board = null;
 
-        const CHECK_SVG = `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>`;
-        const ERR_SVG = `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`;
+        const SVG = {
+            checkLg: `<svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+            starLg: `<svg class="ui-icon-lg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+            lock: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+            checkSm: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>`,
+            errSm: `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`
+        };
+
+        function saveProgress() {
+            try {
+                localStorage.setItem(storeKey, JSON.stringify({
+                    xp: state.xp,
+                    streak: state.streak,
+                    solvedIds: Array.from(solvedSet)
+                }));
+            } catch (e) {}
+        }
+
+        function updateXpRibbon() {
+            const level = Math.floor(state.xp / 100) + 1;
+            const xpInLevel = state.xp % 100;
+            document.getElementById("xpTotalText").textContent = `${state.xp} XP`;
+            document.getElementById("playerLevelText").textContent = `Level ${level}`;
+            document.getElementById("streakText").textContent = `${state.streak} Streak`;
+            document.getElementById("xpLevelProgressLabel").textContent = `${xpInLevel} / 100 XP to Level ${level + 1}`;
+            document.getElementById("solvedCountLabel").textContent = `${solvedSet.size} Solved`;
+            document.getElementById("xpFillBar").style.width = `${xpInLevel}%`;
+        }
+
+        function getFurthestUnlockedIndex() {
+            let furthest = 0;
+            for (let i = 0; i < puzzles.length; i++) {
+                if (solvedSet.has(puzzles[i].id)) {
+                    furthest = i + 1;
+                } else {
+                    break;
+                }
+            }
+            return Math.min(furthest, Math.max(0, puzzles.length - 1));
+        }
+
+        function renderTacticalPath() {
+            const container = document.getElementById("tacticalPathContainer");
+            container.innerHTML = "";
+            const totalLevels = Math.max(1, Math.ceil(puzzles.length / 4));
+            document.getElementById("pathCountTag").textContent = `${totalLevels} Levels`;
+
+            const furthestUnlocked = getFurthestUnlockedIndex();
+            const offsets = ["offset-center", "offset-left", "offset-center", "offset-right"];
+
+            puzzles.forEach((p, i) => {
+                if (i % 4 === 0) {
+                    const lvlNum = Math.floor(i / 4) + 1;
+                    const isGameLvl = (p.source || "").toLowerCase().includes("game") || (p.source || "").toLowerCase().includes("scout");
+                    const banner = document.createElement("div");
+                    banner.className = "level-divider";
+                    banner.innerHTML = `
+                        <span>Level ${lvlNum} · ${isGameLvl ? "Your Games" : (p.theme || "Tactics")}</span>
+                        <span>${lvlNum * 25} XP</span>
+                    `;
+                    container.appendChild(banner);
+                }
+
+                const isSolved = solvedSet.has(p.id);
+                const isCurrent = i === idx;
+                const isLocked = !isSolved && i > furthestUnlocked;
+
+                const wrap = document.createElement("div");
+                wrap.className = "path-node-wrap " + offsets[i % 4];
+
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "path-node-btn"
+                    + (isSolved ? " solved" : "")
+                    + (isCurrent ? " current" : "")
+                    + (isLocked ? " locked" : "");
+
+                if (isSolved) {
+                    btn.innerHTML = SVG.checkLg;
+                } else if (isLocked) {
+                    btn.innerHTML = SVG.lock;
+                } else {
+                    btn.innerHTML = SVG.starLg;
+                }
+
+                btn.addEventListener("click", () => loadPuzzle(i));
+
+                const label = document.createElement("div");
+                label.className = "path-node-label";
+                label.textContent = `${i + 1}. ${p.theme || "Tactic"}`;
+
+                wrap.appendChild(btn);
+                wrap.appendChild(label);
+                container.appendChild(wrap);
+            });
+        }
 
         function loadPuzzle(i) {
             if (!puzzles.length) return;
-            idx = i % puzzles.length;
+            idx = Math.max(0, Math.min(puzzles.length - 1, i));
             stepIdx = 0;
+            usedHintThisPuzzle = false;
+
             const p = puzzles[idx];
             game = new Chess(p.fen);
 
-            document.getElementById("puzzleThemeBadge").textContent = p.theme || "Tactics";
-            document.getElementById("puzzleRatingBadge").textContent = `Rating: ${p.rating || 1200}`;
+            const lvlNum = Math.floor(idx / 4) + 1;
+            const stepInLvl = (idx % 4) + 1;
+            const xpReward = 20 + (lvlNum * 5);
+            const isFromGame = (p.source || "").toLowerCase().includes("game") || (p.source || "").toLowerCase().includes("scout");
+
+            const srcBadge = document.getElementById("puzzleSourceBadge");
+            srcBadge.textContent = p.source || "Verified Tactics";
+            srcBadge.className = "source-pill" + (isFromGame ? " game-source" : "");
+
+            document.getElementById("puzzleRatingBadge").textContent = `Rating: ${p.rating || 1200} · +${xpReward} XP`;
+            document.getElementById("levelStepHeader").textContent = `Level ${lvlNum} · Step ${stepInLvl} of 4`;
             document.getElementById("puzzleTitle").textContent = p.title;
             document.getElementById("puzzleSubtitle").textContent = p.subtitle;
             document.getElementById("hintBox").style.display = "none";
-            document.getElementById("hintBox").textContent = p.hint || "Look for checks, captures, and threats.";
-            document.getElementById("puzzleStatus").innerHTML = `<span>Your turn (${p.orientation === "black" ? "Black" : "White"}). Find the best move.</span>`;
+            document.getElementById("hintBox").textContent = p.hint || "Look for checks, captures, and forcing threats.";
+
+            const alreadySolved = solvedSet.has(p.id);
+            document.getElementById("puzzleStatus").innerHTML = alreadySolved
+                ? `${SVG.checkSm} <span>Completed! Replay anytime or advance to the next step on the path.</span>`
+                : `<span>Your turn (${p.orientation === "black" ? "Black" : "White"}). Find the best move.</span>`;
+
+            renderTacticalPath();
+            updateXpRibbon();
 
             if (!board) {
                 board = Chessboard("puzzleBoard", {
@@ -175,10 +526,12 @@
             const move = game.move({ from: source, to: target, promotion: "q" });
             if (!move) return "snapback";
 
-            const playedUci = source + target + (move.promotion || "");
             if (!expectedUci.startsWith(source + target)) {
                 game.undo();
-                document.getElementById("puzzleStatus").innerHTML = `${ERR_SVG} <span>Not quite — try another candidate move.</span>`;
+                state.streak = 0;
+                saveProgress();
+                updateXpRibbon();
+                document.getElementById("puzzleStatus").innerHTML = `${SVG.errSm} <span>Not quite — streak reset. Try another candidate move.</span>`;
                 return "snapback";
             }
 
@@ -186,7 +539,19 @@
             board.position(game.fen());
 
             if (stepIdx >= p.solution_uci.length) {
-                document.getElementById("puzzleStatus").innerHTML = `${CHECK_SVG} <span>Puzzle solved! Click Next Puzzle to continue.</span>`;
+                const lvlNum = Math.floor(idx / 4) + 1;
+                const earnedXp = Math.max(10, (20 + lvlNum * 5) - (usedHintThisPuzzle ? 5 : 0));
+                if (!solvedSet.has(p.id)) {
+                    solvedSet.add(p.id);
+                    state.xp += earnedXp;
+                }
+                state.streak += 1;
+                saveProgress();
+                updateXpRibbon();
+                renderTacticalPath();
+
+                document.getElementById("puzzleStatus").innerHTML =
+                    `${SVG.checkSm} <span>Level step cleared! +${earnedXp} XP · Click Next Step to advance on your path.</span>`;
                 return;
             }
 
@@ -195,17 +560,47 @@
                 game.move({ from: replyUci.slice(0, 2), to: replyUci.slice(2, 4), promotion: replyUci[4] || "q" });
                 board.position(game.fen());
                 stepIdx++;
-                document.getElementById("puzzleStatus").innerHTML = `<span>Good move! Find the follow-up.</span>`;
+                document.getElementById("puzzleStatus").innerHTML = `<span>Strong move! Find the follow-up.</span>`;
             }, 350);
         }
 
         document.getElementById("hintBtn").addEventListener("click", () => {
+            usedHintThisPuzzle = true;
             document.getElementById("hintBox").style.display = "block";
         });
-        document.getElementById("retryBtn").addEventListener("click", () => loadPuzzle(idx));
-        document.getElementById("nextPuzzleBtn").addEventListener("click", () => loadPuzzle(idx + 1));
 
-        if (puzzles.length) loadPuzzle(0);
+        document.getElementById("retryBtn").addEventListener("click", () => loadPuzzle(idx));
+
+        document.getElementById("nextPuzzleBtn").addEventListener("click", async () => {
+            if (idx + 1 < puzzles.length) {
+                loadPuzzle(idx + 1);
+            } else {
+                await fetchMoreLevels();
+            }
+        });
+
+        async function fetchMoreLevels() {
+            const btn = document.getElementById("unlockMoreLevelsBtn");
+            btn.disabled = true;
+            try {
+                const res = await fetch("/api/puzzles/more");
+                const data = await res.json();
+                if (data.puzzles && data.puzzles.length) {
+                    const prevLen = puzzles.length;
+                    puzzles = puzzles.concat(data.puzzles);
+                    loadPuzzle(prevLen);
+                }
+            } catch (e) {} finally {
+                btn.disabled = false;
+            }
+        }
+
+        document.getElementById("unlockMoreLevelsBtn").addEventListener("click", fetchMoreLevels);
+
+        updateXpRibbon();
+        if (puzzles.length) {
+            loadPuzzle(getFurthestUnlockedIndex());
+        }
     </script>
 </body>
 </html>
