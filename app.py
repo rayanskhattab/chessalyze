@@ -952,23 +952,65 @@ def classify_tactic_theme(board, best_move):
 
 
 def build_recommended_puzzles(username, games, scout_report=None):
-    # Inside build_recommended_puzzles loop over games[:12]:
+    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
+    latest_uuid = games[0].get("uuid", "latest") if games else "none"
+    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
+    puzzle_cache = os.path.join(CACHE_DIR, f"{safe_user}_puzzles_{safe_latest}.json")
+
+    if os.path.exists(puzzle_cache):
+        with open(puzzle_cache) as f:
+            return json.load(f)
+
+    weak_themes = []
+    if scout_report:
+        weak_themes = [t.lower() for t in scout_report.get("recommended_themes", [])]
+        for st in scout_report.get("steps", []):
+            if (st.get("category") or "").lower() == "weakness":
+                weak_themes.append((st.get("title") or "").lower())
+
+    mined = []
+
+    for g in games[:10]:
+        if len(mined) >= 6:
+            break
+
+        pgn = g.get("pgn", "")
+        game = chess.pgn.read_game(StringIO(pgn))
+        if not game:
+            continue
+
+        headers = game.headers
+        white_name = headers.get("White", "White")
+        black_name = headers.get("Black", "Black")
+        is_white = white_name.lower() == username.lower()
+        player_turn = chess.WHITE if is_white else chess.BLACK
+        opponent = black_name if is_white else white_name
+        orientation = "white" if is_white else "black"
+
+        # 1. Fast path: reuse cached game analysis if this game was already analyzed
         safe_game_uuid = "".join(c for c in g.get("uuid", "") if c.isalnum() or c in ("-", "_"))
         cached_game_path = os.path.join(CACHE_DIR, safe_game_uuid + ".json")
 
-        # Fast path: reuse already-analyzed game cache if available (works on both Vercel & Render)
         if safe_game_uuid and os.path.exists(cached_game_path):
             with open(cached_game_path) as cf:
                 cached_moves = json.load(cf)
             for idx_m, cm in enumerate(cached_moves):
-                if cm.get("color") == ("White" if is_white else "Black") and cm.get("cp_loss", 0) >= 160 and cm.get("best_score", 0) >= 180:
+                if (
+                    cm.get("color") == ("White" if is_white else "Black")
+                    and cm.get("cp_loss", 0) >= 160
+                    and cm.get("best_score", 0) >= 180
+                ):
                     prev_fen = chess.STARTING_FEN if idx_m == 0 else cached_moves[idx_m - 1]["fen"]
                     b_tmp = chess.Board(prev_fen)
                     try:
                         b_move = b_tmp.parse_san(cm["best_move"])
                         theme = classify_tactic_theme(b_tmp, b_move)
                         sol_uci = [b_move.uci()]
-                        matches_scout = any(wt in theme.lower() or theme.lower() in wt for wt in weak_themes)
+                        for step in cm.get("best_line", [])[1:3]:
+                            sol_uci.append(step["from"] + step["to"])
+                        matches_scout = any(
+                            wt in theme.lower() or theme.lower() in wt for wt in weak_themes
+                        )
                         mined.append({
                             "id": f"game_{safe_game_uuid}_{idx_m}",
                             "source": "Recommended From Scout" if matches_scout else "From Your Games",
@@ -987,95 +1029,93 @@ def build_recommended_puzzles(username, games, scout_report=None):
                         pass
             continue
 
-        if engine is None:
+        # 2. Local Stockfish path (Render / local dev)
+        if engine is not None:
+            board = game.board()
+            moves = list(game.mainline_moves())
+            for ply, played_move in enumerate(moves):
+                if board.turn == player_turn and ply >= 12 and ply % 2 == (0 if is_white else 1):
+                    info = engine.analyse(board, chess.engine.Limit(time=0.012))
+                    pv = info.get("pv", [])
+                    if pv:
+                        best_move = pv[0]
+                        best_cp = info["score"].pov(player_turn).score(mate_score=1000)
+
+                        board_played = board.copy()
+                        board_played.push(played_move)
+                        played_info = engine.analyse(board_played, chess.engine.Limit(time=0.01))
+                        played_cp = played_info["score"].pov(player_turn).score(mate_score=1000)
+                        cp_loss = max(0, best_cp - played_cp)
+
+                        if best_cp >= 180 and (cp_loss >= 160 or (played_move == best_move and best_cp >= 250)):
+                            theme = classify_tactic_theme(board, best_move)
+                            solution_uci = [m.uci() for m in pv[:3]]
+                            best_san = board.san(best_move)
+                            move_num = board.fullmove_number
+                            missed = played_move != best_move
+                            matches_scout = any(
+                                wt in theme.lower() or theme.lower() in wt for wt in weak_themes
+                            )
+                            mined.append({
+                                "id": f"game_{g.get('uuid', ply)}_{ply}",
+                                "source": "Recommended From Scout" if matches_scout else "From Your Games",
+                                "theme": theme,
+                                "matches_scout": matches_scout,
+                                "rating": 1400,
+                                "title": ("Missed Tactic" if missed else "Winning Shot") + f" vs {opponent}",
+                                "subtitle": f"Move {move_num} · {'White' if is_white else 'Black'} to move"
+                                            + (f" (You played {board.san(played_move)})" if missed else " (Find your winning move!)"),
+                                "fen": board.fen(),
+                                "orientation": orientation,
+                                "solution_uci": solution_uci,
+                                "hint": f"Look for a {theme.lower()} starting with {best_san[0] if best_san[0].isupper() else 'a pawn move'}."
+                            })
+                            break
+                board.push(played_move)
             continue
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    latest_uuid = games[0].get("uuid", "latest") if games else "none"
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    puzzle_cache = os.path.join(CACHE_DIR, f"{safe_user}_puzzles_{safe_latest}.json")
 
-    if os.path.exists(puzzle_cache):
-        with open(puzzle_cache) as f:
-            return json.load(f)
-
-    weak_themes = []
-    if scout_report:
-        weak_themes = [t.lower() for t in scout_report.get("recommended_themes", [])]
-        for st in scout_report.get("steps", []):
-            if (st.get("category") or "").lower() == "weakness":
-                weak_themes.append((st.get("title") or "").lower())
-
-    mined = []
-    # Scan up to 12 most recent games for forcing tactical moments
-    for g in games[:12]:
-        if len(mined) >= 8:
-            break
-        pgn = g.get("pgn", "")
-        game = chess.pgn.read_game(StringIO(pgn))
-        if not game:
-            continue
-
-        headers = game.headers
-        white_name = headers.get("White", "White")
-        black_name = headers.get("Black", "Black")
-        is_white = white_name.lower() == username.lower()
-        player_turn = chess.WHITE if is_white else chess.BLACK
-        opponent = black_name if is_white else white_name
-        orientation = "white" if is_white else "black"
-
+        # 3. Serverless Vercel path (engine is None): check 1 midgame position per game via chess-api.com
         board = game.board()
         moves = list(game.mainline_moves())
+        target_ply = 20 if is_white else 21
+        if len(moves) > target_ply + 1:
+            for ply in range(target_ply):
+                board.push(moves[ply])
+            played_move = moves[target_ply]
+            api_data = fetch_chess_api_eval(board.fen(), depth=10)
+            if api_data:
+                best_uci = api_data.get("move") or (api_data.get("continuationArr") or [None])[0]
+                raw_eval = float(api_data.get("eval", 0.0))
+                best_cp = int(round(raw_eval * 100)) if is_white else int(round(-raw_eval * 100))
+                if best_uci and best_cp >= 180:
+                    try:
+                        best_move = chess.Move.from_uci(best_uci)
+                        if best_move in board.legal_moves:
+                            theme = classify_tactic_theme(board, best_move)
+                            sol_uci = [u for u in api_data.get("continuationArr", [best_uci])[:3]]
+                            best_san = board.san(best_move)
+                            move_num = board.fullmove_number
+                            missed = played_move != best_move
+                            matches_scout = any(
+                                wt in theme.lower() or theme.lower() in wt for wt in weak_themes
+                            )
+                            mined.append({
+                                "id": f"game_{g.get('uuid', target_ply)}_{target_ply}",
+                                "source": "Recommended From Scout" if matches_scout else "From Your Games",
+                                "theme": theme,
+                                "matches_scout": matches_scout,
+                                "rating": 1400,
+                                "title": ("Missed Tactic" if missed else "Winning Shot") + f" vs {opponent}",
+                                "subtitle": f"Move {move_num} · {'White' if is_white else 'Black'} to move"
+                                            + (f" (You played {board.san(played_move)})" if missed else " (Find your winning move!)"),
+                                "fen": board.fen(),
+                                "orientation": orientation,
+                                "solution_uci": sol_uci,
+                                "hint": f"Look for a {theme.lower()} starting with {best_san[0] if best_san[0].isupper() else 'a pawn move'}."
+                            })
+                    except Exception:
+                        pass
 
-        for ply, played_move in enumerate(moves):
-            if len(mined) >= 8:
-                break
-            # Sample player turns in middlegame/endgame (move 7+)
-            if board.turn == player_turn and ply >= 12 and ply % 2 == (0 if is_white else 1):
-                info = engine.analyse(board, chess.engine.Limit(time=0.012))
-                pv = info.get("pv", [])
-                if len(pv) >= 1:
-                    best_move = pv[0]
-                    best_cp = info["score"].pov(player_turn).score(mate_score=1000)
-
-                    # Evaluate player's actual move
-                    board_played = board.copy()
-                    board_played.push(played_move)
-                    played_info = engine.analyse(board_played, chess.engine.Limit(time=0.01))
-                    played_cp = played_info["score"].pov(player_turn).score(mate_score=1000)
-                    cp_loss = max(0, best_cp - played_cp)
-
-                    # Keep positions with a clear tactical shot (either missed >= 160cp or nailed >= 220cp)
-                    if best_cp >= 180 and (cp_loss >= 160 or (played_move == best_move and best_cp >= 250)):
-                        theme = classify_tactic_theme(board, best_move)
-                        solution_uci = [m.uci() for m in pv[:3]]
-                        best_san = board.san(best_move)
-                        move_num = board.fullmove_number
-                        missed = played_move != best_move
-
-                        matches_scout = any(
-                            wt in theme.lower() or theme.lower() in wt
-                            for wt in weak_themes
-                        )
-
-                        mined.append({
-                            "id": f"game_{g.get('uuid', ply)}_{ply}",
-                            "source": "Recommended From Scout" if matches_scout else "From Your Games",
-                            "theme": theme,
-                            "matches_scout": matches_scout,
-                            "rating": 1400,
-                            "title": ("Missed Tactic" if missed else "Winning Shot") + f" vs {opponent}",
-                            "subtitle": f"Move {move_num} · {'White' if is_white else 'Black'} to move"
-                                        + (f" (You played {board.san(played_move)})" if missed else " (Find your winning move!)"),
-                            "fen": board.fen(),
-                            "orientation": orientation,
-                            "solution_uci": solution_uci,
-                            "hint": f"Look for a {theme.lower()} starting with {best_san[0] if best_san[0].isupper() else 'a pawn move'}."
-                        })
-                        break  # Max 1 puzzle per game for variety
-
-            board.push(played_move)
-
-    # Prioritize puzzles matching the 25-game scout's identified weaknesses
     mined.sort(key=lambda p: (not p.get("matches_scout", False)))
 
     if mined:
@@ -1083,7 +1123,6 @@ def build_recommended_puzzles(username, games, scout_report=None):
             json.dump(mined, f)
 
     return mined
-
 
 @app.route("/puzzles")
 def puzzles_page():
