@@ -1373,36 +1373,37 @@ def fetch_verified_puzzle_batch(count=8, theme=None):
 @app.route("/analysis", methods=["GET", "POST"])
 @app.route("/analysis/<int:game_index>", methods=["GET", "POST"])
 def analysis(game_index=None):
-    games = session.get("games", [])
-    username = session.get("username", "")
+    username = session.get("chess_username", "")
+    games = get_recent_games(username) if username else []
 
-    # 1. Determine which game was selected (from URL index or POST form)
     if game_index is None:
         raw_idx = request.form.get("game_index") or request.args.get("game_index")
         if raw_idx is not None and str(raw_idx).isdigit():
             game_index = int(raw_idx)
 
-    selected_game = games[game_index] if (game_index is not None and 0 <= game_index < len(games)) else {}
+    selected_game = games[game_index] if (games and game_index is not None and 0 <= game_index < len(games)) else {}
     pgn_text = request.form.get("pgn") or selected_game.get("pgn", "")
     opponent = request.form.get("opponent") or selected_game.get("opponent", "Opponent")
     opponent_rating = request.form.get("opponent_rating") or selected_game.get("opponent_rating", 1000)
     result = request.form.get("result") or selected_game.get("result", "")
 
     if not pgn_text:
-        return redirect(url_for("games"))
+        return redirect("/games")
 
-    # 2. Run your existing PGN / engine / AI analysis function on pgn_text
-    # Replace analyze_pgn(...) with your actual analyze_game(...) function:
-    result_data = analyze_game(pgn_text, username)
+    # 1. Call analyze_game with 1 argument (pgn_text)
+    analysis_moves = analyze_game(pgn_text)
 
-    # If analyze_game returns a tuple (analysis_moves, accuracy, coach):
-    if isinstance(result_data, tuple):
-        analysis_moves, accuracy, coach = result_data
-    # If analyze_game returns a dict:
-    else:
-        analysis_moves = result_data.get("analysis", [])
-        accuracy = result_data.get("accuracy", 0)
-        coach = result_data.get("coach", {})
+    # 2. Compute player-specific stats, accuracy, and AI coach summary
+    game_meta = extract_pgn_context(pgn_text, username)
+    player_moves = [m for m in analysis_moves if m["color"] == game_meta["player_color"]]
+    accuracy = compute_player_accuracy(player_moves)
+
+    stats = {}
+    for m in player_moves:
+        cls = m["classification"]
+        stats[cls] = stats.get(cls, 0) + 1
+
+    coach = generate_coach_report(analysis_moves, stats, accuracy, game_meta)
 
     return render_template(
         "analysis.html",
@@ -1410,77 +1411,14 @@ def analysis(game_index=None):
         analysis=analysis_moves,
         accuracy=accuracy,
         coach=coach,
+        stats=stats,
+        game_meta=game_meta,
         opponent=opponent,
         opponent_rating=opponent_rating,
         result=result,
         game_index=game_index,
         game_url=selected_game.get("url", "")
     )
-
-@app.route("/scout", methods=["GET", "POST"])
-def scout_games():
-    username = session.get("chess_username")
-    if not username:
-        return redirect("/")
-
-    if request.args.get("refresh") == "1":
-        _GAMES_CACHE.pop(username.lower(), None)
-
-    games = get_recent_games(username)
-    if not games:
-        return redirect("/")
-
-    stage = max(1, int(request.args.get("stage", 1) or 1))
-    target_elo_arg = request.args.get("target_elo", "")
-    target_elo = int(target_elo_arg) if target_elo_arg.isdigit() else None
-
-    sample = games[:25]
-    latest_uuid = sample[0].get("uuid", "latest") if sample else "none"
-    safe_user = "".join(c for c in username.lower() if c.isalnum() or c in ("-", "_"))
-    safe_latest = "".join(c for c in latest_uuid if c.isalnum() or c in ("-", "_"))
-    cache_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{stage}_{safe_latest}.json")
-
-    previous_titles = []
-    if stage > 1:
-        for prev_s in range(1, stage):
-            prev_path = os.path.join(CACHE_DIR, f"{safe_user}_scout_stage{prev_s}_{safe_latest}.json")
-            if os.path.exists(prev_path):
-                try:
-                    with open(prev_path) as pf:
-                        prev_data = json.load(pf)
-                        previous_titles.extend([l.get("title", "") for l in prev_data.get("lessons", [])])
-                except Exception:
-                    pass
-
-    if os.path.exists(cache_path) and request.args.get("refresh") != "1":
-        with open(cache_path) as f:
-            report = json.load(f)
-    else:
-        report = generate_scouting_report(
-            username, sample, stage=stage, target_elo=target_elo, previous_titles=previous_titles
-        )
-        if report.get("ai_available"):
-            with open(cache_path, "w") as f:
-                json.dump(report, f)
-
-    live_rating = extract_latest_rating(sample, username)
-    habit_status = evaluate_player_habits(sample, username, stage=stage)
-
-    for lesson in report.get("lessons", []):
-        h_key = lesson.get("habit_key", "low_blunders")
-        lesson["habit_progress"] = habit_status.get(
-            h_key, {"count": 0, "total": 10, "target": 6, "completed": False}
-        )
-
-    return render_template(
-        "scout.html",
-        username=username,
-        game_count=len(sample),
-        live_rating=live_rating,
-        stage=stage,
-        report=report
-    )
-
 
 @app.route("/api/scout/next-stage", methods=["POST"])
 def api_scout_next_stage():
