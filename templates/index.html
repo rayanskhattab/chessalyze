@@ -5,114 +5,125 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <title>Chessalyze - AI Chess Coach &amp; Game Analyzer</title>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <title>Chessalyze - AI Chess Coach &amp; Elo Roadmap</title>
     <style>
         .ui-icon {
-            width: 16px;
-            height: 16px;
+            width: 17px;
+            height: 17px;
             vertical-align: middle;
             flex-shrink: 0;
         }
-        .hero-card {
-            max-width: 780px;
-            margin: 32px auto;
-            background: linear-gradient(135deg, #161920, #111318);
-            border: 1px solid #2b313d;
-            border-radius: 16px;
-            padding: 32px;
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-            text-align: center;
+        .home-wrap {
+            max-width: 980px;
+            margin: 26px auto 48px auto;
+            padding: 0 20px;
         }
-        .search-row {
+        .hero-card {
+            background: linear-gradient(135deg, #161922, #10131a);
+            border: 1px solid #2b313e;
+            border-radius: 16px;
+            padding: 32px 28px;
+            text-align: center;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+        }
+        .username-form {
             display: flex;
             justify-content: center;
             gap: 10px;
-            margin-top: 20px;
             flex-wrap: wrap;
+            margin-top: 20px;
         }
-        .search-input {
-            width: 280px;
-            background: #1e232d;
-            border: 1px solid #383e4a;
+        .username-input {
+            background: #1d222d;
+            border: 1px solid #383f4f;
             color: #fff;
             border-radius: 10px;
-            padding: 11px 14px;
-            font-size: 0.95rem;
+            padding: 11px 15px;
+            font-size: 0.96rem;
+            width: 260px;
         }
-        .search-input:focus {
+        .username-input:focus {
             outline: none;
             border-color: #64dee9;
         }
-        .action-btn {
+        .primary-btn {
             background: #64dee9;
-            color: #0d0d0d;
+            color: #0b0d12;
             border: none;
             border-radius: 10px;
             padding: 11px 18px;
-            font-weight: 700;
-            font-size: 0.92rem;
+            font-weight: 800;
+            font-size: 0.94rem;
             cursor: pointer;
             text-decoration: none;
             display: inline-flex;
             align-items: center;
             gap: 7px;
         }
-        .action-btn.secondary {
-            background: #20232a;
-            color: #fff;
-            border: 1px solid #383e4a;
+        .primary-btn:hover { opacity: 0.92; }
+        .secondary-btn {
+            background: #1e232e;
+            color: #e2e8f0;
+            border: 1px solid #353c4b;
+            border-radius: 10px;
+            padding: 10px 16px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
         }
-        .action-btn.secondary:hover {
+        .secondary-btn:hover {
             border-color: #64dee9;
             color: #64dee9;
         }
         .profile-banner {
+            background: #151820;
+            border: 1px solid #2a2f3b;
+            border-radius: 14px;
+            padding: 20px 24px;
             display: flex;
-            align-items: center;
             justify-content: space-between;
+            align-items: center;
             flex-wrap: wrap;
             gap: 16px;
-            background: #1b1e25;
-            border: 1px solid #2e333e;
-            border-radius: 12px;
-            padding: 18px 22px;
-            margin-top: 22px;
-            text-align: left;
+            margin-bottom: 22px;
         }
         .profile-left {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 16px;
         }
         .profile-avatar {
-            width: 58px;
-            height: 58px;
-            border-radius: 50%;
+            width: 64px;
+            height: 64px;
+            border-radius: 14px;
             border: 2px solid #64dee9;
             object-fit: cover;
         }
-        .quick-links-grid {
+        .feature-grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
-            margin-top: 20px;
+            gap: 16px;
         }
-        @media (max-width: 680px) {
-            .quick-links-grid { grid-template-columns: 1fr; }
+        @media (max-width: 820px) {
+            .feature-grid { grid-template-columns: 1fr; }
         }
-        .feature-tile {
-            background: #181b22;
-            border: 1px solid #2b303b;
-            border-radius: 12px;
-            padding: 16px;
-            text-decoration: none;
-            color: #fff;
-            text-align: left;
-            transition: 0.15s ease;
+        .feature-card {
+            background: #151820;
+            border: 1px solid #2a2f3b;
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
         }
-        .feature-tile:hover {
+        .feature-card:hover {
             border-color: #64dee9;
-            transform: translateY(-2px);
         }
     </style>
 </head>
@@ -122,70 +133,33 @@
         <a href="/games">Games</a>
         <a href="/scout">25-Game Scout</a>
         <a href="/puzzles">Puzzles</a>
+
+        <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+            {% if session.get('user') %}
+                <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
+                     style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
+                    {{ session['user'].get('name', 'Signed In') }}
+                </span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
+                    Sign Out
+                </a>
+            {% elif google_client_id %}
+                <div id="g_id_onload"
+                     data-client_id="{{ google_client_id }}"
+                     data-callback="handleGoogleCredential"
+                     data-auto_prompt="false">
+                </div>
+                <div class="g_id_signin"
+                     data-type="standard"
+                     data-size="medium"
+                     data-theme="filled_black"
+                     data-text="signin_with"
+                     data-shape="pill">
+                </div>
+            {% endif %}
+        </div>
     </nav>
-    <!-- Add inside <head> -->
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-
-<!-- Add inside <nav> on the right side -->
-<div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% elif google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-    {% endif %}
-</div>
-
-<script>
-    async function handleGoogleCredential(response) {
-        try {
-            const res = await fetch("/auth/google", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ credential: response.credential })
-            });
-            const data = await res.json();
-            if (data.status === "ok") {
-                if (data.progress) {
-                    Object.entries(data.progress).forEach(([k, v]) => {
-                        try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
-                    });
-                }
-                window.location.reload();
-            }
-        } catch (err) {
-            console.error("Google sign-in error:", err);
-        }
-    }
-
-    // Helper for scout.html, puzzles.html, and games.html to push progress to the signed-in Google account
-    window.syncProgressToAccount = async function (key, valueObj) {
-        try {
-            await fetch("/api/account/progress", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ progress: { [key]: valueObj } })
-            });
-        } catch (e) {}
-    };
-</script>
 
     <div class="page-wrapper">
         <header class="top-header">
@@ -195,71 +169,105 @@
             </div>
         </header>
 
-        <div style="padding: 0 20px;">
+        <div class="home-wrap">
+            {% if not username %}
             <div class="hero-card">
-                <h2 style="margin:0 0 8px 0; font-size:1.7rem; color:#fff;">Turn Your Chess.com Games Into an Elo Roadmap</h2>
-                <p style="margin:0; color:#94a3b8; font-size:0.98rem;">
-                    Analyze mistakes move-by-move, build a 4-step ordered Elo curriculum from your last 25 games, and drill personalized tactics.
+                <h2 style="color:#fff; font-size:1.75rem; margin:0 0 10px 0;">
+                    Turn Your Chess.com Games Into an Interactive Elo Roadmap
+                </h2>
+                <p style="color:#94a3b8; max-width:580px; margin:0 auto; line-height:1.6;">
+                    Enter your Chess.com username to analyze move accuracy, play interactive coach drills from your own games, and climb a Duolingo-style tactical path.
                 </p>
 
-                {% if not username %}
-                <form method="POST" action="/" class="search-row">
-                    <input type="text" name="username" class="search-input" placeholder="Enter Chess.com username..." required>
-                    <button type="submit" class="action-btn">
+                <form method="POST" action="/" class="username-form">
+                    <input type="text" name="username" class="username-input" placeholder="Chess.com username (e.g. Hikaru)" required>
+                    <button type="submit" class="primary-btn">
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                         <span>Load Profile</span>
                     </button>
                 </form>
-                {% else %}
-                <div class="profile-banner">
-                    <div class="profile-left">
-                        <img src="{{ avatar }}" alt="{{ username }}" class="profile-avatar">
-                        <div>
-                            <div style="font-size:1.2rem; font-weight:800; color:#fff;">
-                                {% if title %}<span style="background:#f59e0b; color:#000; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:6px;">{{ title }}</span>{% endif %}
-                                {{ username }}
-                            </div>
-                            <div style="font-size:0.85rem; color:#94a3b8; margin-top:3px;">
-                                {{ location }} · {{ followers }} followers · {{ games | length }} recent games loaded
-                            </div>
+            </div>
+            {% else %}
+            <div class="profile-banner">
+                <div class="profile-left">
+                    <img src="{{ avatar }}" alt="{{ username }}" class="profile-avatar">
+                    <div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            {% if title %}
+                            <span style="background:#ef4444; color:#fff; font-size:0.72rem; font-weight:900; padding:2px 7px; border-radius:5px;">{{ title }}</span>
+                            {% endif %}
+                            <h2 style="margin:0; color:#fff;">{{ username }}</h2>
+                        </div>
+                        <div style="color:#94a3b8; font-size:0.84rem; margin-top:4px;">
+                            {{ location }} · {{ followers }} followers · {{ games | length }} recent games loaded
                         </div>
                     </div>
-                    <form method="POST" action="/switch-player" style="margin:0;">
-                        <button type="submit" class="action-btn secondary">
-                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
-                            <span>Switch Player</span>
-                        </button>
-                    </form>
                 </div>
 
-                <div class="quick-links-grid">
-                    <a href="/scout" class="feature-tile">
-                        <div style="display:flex; align-items:center; gap:8px; color:#64dee9; font-weight:700; margin-bottom:6px;">
-                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-                            <span>25-Game Scout</span>
-                        </div>
-                        <div style="font-size:0.85rem; color:#94a3b8;">Ordered 4-lesson Elo roadmap tailored to your recent games.</div>
-                    </a>
-
-                    <a href="/games" class="feature-tile">
-                        <div style="display:flex; align-items:center; gap:8px; color:#4ade80; font-weight:700; margin-bottom:6px;">
-                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                            <span>Game Review</span>
-                        </div>
-                        <div style="font-size:0.85rem; color:#94a3b8;">Inspect accuracy, blunders, and engine lines move-by-move.</div>
-                    </a>
-
-                    <a href="/puzzles" class="feature-tile">
-                        <div style="display:flex; align-items:center; gap:8px; color:#fbbf24; font-weight:700; margin-bottom:6px;">
-                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                            <span>Tactics Trainer</span>
-                        </div>
-                        <div style="font-size:0.85rem; color:#94a3b8;">Drill forks, pins, back-rank mates, and endgame breakthroughs.</div>
-                    </a>
-                </div>
-                {% endif %}
+                <form method="POST" action="/switch-player" style="margin:0;">
+                    <button type="submit" class="secondary-btn">Switch Player</button>
+                </form>
             </div>
+
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <div>
+                        <div style="color:#64dee9; font-weight:800; font-size:0.8rem; text-transform:uppercase;">Step 1 · Review</div>
+                        <h3 style="color:#fff; margin:6px 0;">Recent Games &amp; Eval Graph</h3>
+                        <p style="color:#94a3b8; font-size:0.88rem; line-height:1.5;">
+                            Inspect every move with colored board tiles, classification badges, an evaluation swing graph, and AI coach notes.
+                        </p>
+                    </div>
+                    <a href="/games" class="primary-btn" style="justify-content:center;">Open Games</a>
+                </div>
+
+                <div class="feature-card">
+                    <div>
+                        <div style="color:#4ade80; font-weight:800; font-size:0.8rem; text-transform:uppercase;">Step 2 · Drills</div>
+                        <h3 style="color:#fff; margin:6px 0;">Interactive 25-Game Scout</h3>
+                        <p style="color:#94a3b8; font-size:0.88rem; line-height:1.5;">
+                            Play through 4 ordered coach drills built directly from your last 25 games to fix recurring habits and earn XP.
+                        </p>
+                    </div>
+                    <a href="/scout" class="primary-btn" style="justify-content:center;">Start Elo Path</a>
+                </div>
+
+                <div class="feature-card">
+                    <div>
+                        <div style="color:#fbbf24; font-weight:800; font-size:0.8rem; text-transform:uppercase;">Step 3 · Tactics</div>
+                        <h3 style="color:#fff; margin:6px 0;">Tactical Path &amp; Levels</h3>
+                        <p style="color:#94a3b8; font-size:0.88rem; line-height:1.5;">
+                            Solve missed tactics from your games alongside leveled tactical puzzles to build streaks and level up.
+                        </p>
+                    </div>
+                    <a href="/puzzles" class="primary-btn" style="justify-content:center;">Play Tactics</a>
+                </div>
+            </div>
+            {% endif %}
         </div>
     </div>
+
+    <script>
+        async function handleGoogleCredential(response) {
+            try {
+                const res = await fetch("/auth/google", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ credential: response.credential })
+                });
+                const data = await res.json();
+                if (data.status === "ok") {
+                    if (data.progress) {
+                        Object.entries(data.progress).forEach(([k, v]) => {
+                            try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {}
+                        });
+                    }
+                    window.location.reload();
+                }
+            } catch (err) {
+                console.error("Google sign-in error:", err);
+            }
+        }
+    </script>
 </body>
 </html>
