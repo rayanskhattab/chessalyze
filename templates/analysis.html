@@ -8,54 +8,18 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Game Analysis - Chessalyze</title>
-    <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% else %}
-        {% if google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-        {% endif %}
-        <button type="button" onclick="openAccountModal()"
-                style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">
-            Sign In / Save Progress
-        </button>
-    {% endif %}
-</div>
     <style>
-        .ui-icon {
-            width: 15px;
-            height: 15px;
-            vertical-align: middle;
-            flex-shrink: 0;
-        }
+        .ui-icon { width: 15px; height: 15px; vertical-align: middle; flex-shrink: 0; }
         .analyze-layout {
             display: grid;
-            grid-template-columns: minmax(340px, 450px) 1fr;
-            gap: 22px;
-            max-width: 1160px;
+            grid-template-columns: minmax(420px, 550px) 1fr;
+            gap: 24px;
+            max-width: 1280px;
             margin: 22px auto 40px auto;
             padding: 0 20px;
             align-items: start;
         }
-        @media (max-width: 920px) {
+        @media (max-width: 980px) {
             .analyze-layout { grid-template-columns: 1fr; }
         }
         .panel-card {
@@ -65,7 +29,7 @@
             padding: 20px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
         }
-        #analysisBoard { width: 100%; }
+        #analysisBoard { width: 100%; max-width: 510px; margin: 0 auto; }
 
         .tile-Best { box-shadow: inset 0 0 0 999px rgba(34, 197, 94, 0.36); }
         .tile-Excellent { box-shadow: inset 0 0 0 999px rgba(52, 211, 153, 0.34); }
@@ -77,12 +41,12 @@
 
         .board-badge {
             position: absolute;
-            top: 2px;
-            right: 2px;
-            width: 20px;
-            height: 20px;
+            top: 3px;
+            right: 3px;
+            width: 22px;
+            height: 22px;
             border-radius: 50%;
-            font-size: 0.68rem;
+            font-size: 0.72rem;
             font-weight: 900;
             display: flex;
             align-items: center;
@@ -99,35 +63,23 @@
         .badge-Mistake { background: #fb923c; color: #431407; }
         .badge-Blunder { background: #ef4444; color: #fff; }
 
-        .nav-controls {
-            display: flex;
-            justify-content: center;
-            gap: 8px;
-            margin-top: 14px;
-            flex-wrap: wrap;
-        }
+        .nav-controls { display: flex; justify-content: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
         .ctrl-btn {
             background: #20232a;
             color: #fff;
             border: 1px solid #383e4a;
             border-radius: 8px;
-            padding: 8px 13px;
+            padding: 8px 14px;
             cursor: pointer;
             font-weight: 700;
-            font-size: 0.84rem;
+            font-size: 0.85rem;
             display: inline-flex;
             align-items: center;
             gap: 5px;
         }
         .ctrl-btn:hover { border-color: #64dee9; color: #64dee9; }
 
-        .move-spotlight {
-            margin-top: 14px;
-            background: #1b1f29;
-            border: 1px solid #2f3646;
-            border-radius: 10px;
-            padding: 13px 15px;
-        }
+        .move-spotlight { margin-top: 14px; background: #1b1f29; border: 1px solid #2f3646; border-radius: 10px; padding: 13px 15px; }
         .best-line-chip {
             display: inline-block;
             background: #242a38;
@@ -139,33 +91,11 @@
             margin: 3px 4px 0 0;
             cursor: pointer;
         }
-        .best-line-chip:hover {
-            border-color: #64dee9;
-            color: #64dee9;
-        }
+        .best-line-chip:hover { border-color: #64dee9; color: #64dee9; }
 
-        .eval-graph-card {
-            margin-top: 14px;
-            background: #10131a;
-            border: 1px solid #29303d;
-            border-radius: 10px;
-            padding: 10px 12px;
-        }
-        .eval-graph-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.78rem;
-            color: #94a3b8;
-            margin-bottom: 6px;
-        }
-        #evalChartCanvas {
-            width: 100%;
-            height: 112px;
-            display: block;
-            cursor: pointer;
-            border-radius: 6px;
-        }
+        .eval-graph-card { margin-top: 14px; background: #10131a; border: 1px solid #29303d; border-radius: 10px; padding: 10px 12px; }
+        .eval-graph-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: #94a3b8; margin-bottom: 6px; }
+        #evalChartCanvas { width: 100%; height: 112px; display: block; cursor: pointer; border-radius: 6px; }
 
         .cls-badge {
             padding: 2px 8px;
@@ -185,31 +115,18 @@
         .cls-Mistake { background: rgba(251, 146, 60, 0.2); color: #fdba74; border: 1px solid #f97316; }
         .cls-Blunder { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid #ef4444; }
 
-        .stats-bar {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin: 12px 0;
-        }
-        .stat-pill {
-            background: #1c202a;
-            border: 1px solid #2e3442;
-            border-radius: 8px;
-            padding: 5px 10px;
-            font-size: 0.78rem;
-            font-weight: 700;
-            color: #e2e8f0;
-        }
+        .stats-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+        .stat-pill { background: #1c202a; border: 1px solid #2e3442; border-radius: 8px; padding: 5px 10px; font-size: 0.78rem; font-weight: 700; color: #e2e8f0; }
 
         .move-list-scroll {
-            max-height: 280px;
+            max-height: 310px;
             overflow-y: auto;
             border: 1px solid #262b36;
             border-radius: 10px;
             padding: 6px;
             margin-top: 10px;
+            position: relative;
         }
-
         .move-item {
             display: flex;
             flex-direction: column;
@@ -227,56 +144,16 @@
         .move-item.row-Inaccuracy { border-left-color: #facc15; background: rgba(250, 204, 21, 0.09); }
         .move-item.row-Mistake { border-left-color: #fb923c; background: rgba(251, 146, 60, 0.11); }
         .move-item.row-Blunder { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.13); }
+        .move-item:hover, .move-item.active { outline: 1px solid #64dee9; background: rgba(100, 222, 233, 0.16); }
+        .move-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.88rem; color: #fff; }
+        .move-ai-note { font-size: 0.81rem; color: #cbd5e1; line-height: 1.4; }
 
-        .move-item:hover, .move-item.active {
-            outline: 1px solid #64dee9;
-            background: rgba(100, 222, 233, 0.16);
-        }
-        .move-item-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            font-size: 0.88rem;
-            color: #fff;
-        }
-        .move-ai-note {
-            font-size: 0.81rem;
-            color: #cbd5e1;
-            line-height: 1.4;
-        }
-
-        .coach-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
-            margin-top: 14px;
-        }
-        @media (max-width: 680px) {
-            .coach-grid { grid-template-columns: 1fr; }
-        }
-        .coach-subbox {
-            background: #1a1e27;
-            border: 1px solid #2b313e;
-            border-radius: 10px;
-            padding: 12px;
-            font-size: 0.83rem;
-            color: #cbd5e1;
-        }
-        .coach-subbox h4 {
-            margin: 0 0 7px 0;
-            font-size: 0.82rem;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-        }
-        .coach-subbox ul {
-            margin: 0;
-            padding-left: 16px;
-        }
-        .coach-subbox li {
-            margin-bottom: 5px;
-            line-height: 1.4;
-        }
+        .coach-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+        @media (max-width: 680px) { .coach-grid { grid-template-columns: 1fr; } }
+        .coach-subbox { background: #1a1e27; border: 1px solid #2b313e; border-radius: 10px; padding: 12px; font-size: 0.83rem; color: #cbd5e1; }
+        .coach-subbox h4 { margin: 0 0 7px 0; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
+        .coach-subbox ul { margin: 0; padding-left: 16px; }
+        .coach-subbox li { margin-bottom: 5px; line-height: 1.4; }
     </style>
 </head>
 <body>
@@ -290,28 +167,30 @@
             {% if session.get('user') %}
                 <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
                      style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-                    {{ session['user'].get('name', 'Signed In') }}
-                </span>
-                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-                    Sign Out
-                </a>
-            {% elif google_client_id %}
-                <div id="g_id_onload"
-                     data-client_id="{{ google_client_id }}"
-                     data-callback="handleGoogleCredential"
-                     data-auto_prompt="false">
-                </div>
-                <div class="g_id_signin"
-                     data-type="standard"
-                     data-size="medium"
-                     data-theme="filled_black"
-                     data-text="signin_with"
-                     data-shape="pill">
-                </div>
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">{{ session['user'].get('name', 'Signed In') }}</span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">Sign Out</a>
+            {% else %}
+                {% if google_client_id %}
+                <div id="g_id_onload" data-client_id="{{ google_client_id }}" data-callback="handleGoogleCredential" data-auto_prompt="false"></div>
+                <div class="g_id_signin" data-type="standard" data-size="medium" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div>
+                {% endif %}
+                <button type="button" onclick="openAccountModal()" style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">Sign In / Save Progress</button>
             {% endif %}
         </div>
     </nav>
+
+    <div id="accountModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:999; align-items:center; justify-content:center;">
+        <div style="background:#151820; border:1px solid #2e3646; border-radius:14px; padding:24px; width:90%; max-width:380px;">
+            <h3 style="margin:0 0 8px 0; color:#fff;">Sign In to Save Progress</h3>
+            <p style="margin:0 0 14px 0; color:#94a3b8; font-size:0.85rem;">Sync your analyzed games, Scout XP, and puzzle progress across sessions.</p>
+            <input type="text" id="modalUserName" placeholder="Display Name" style="width:100%; margin-bottom:10px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <input type="email" id="modalUserEmail" placeholder="Email Address" style="width:100%; margin-bottom:14px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" onclick="document.getElementById('accountModal').style.display='none'" style="background:#20232a; color:#cbd5e1; border:1px solid #383e4a; border-radius:8px; padding:8px 14px; cursor:pointer;">Cancel</button>
+                <button type="button" onclick="submitAccountLogin()" style="background:#64dee9; color:#0b0d12; border:none; border-radius:8px; padding:8px 14px; font-weight:800; cursor:pointer;">Continue</button>
+            </div>
+        </div>
+    </div>
 
     <div class="page-wrapper">
         <header class="top-header">
@@ -395,31 +274,19 @@
                     <div class="coach-subbox">
                         <h4 style="color:#4ade80;">Strengths</h4>
                         <ul>
-                            {% for s in coach.strengths or [] %}
-                            <li>{{ s }}</li>
-                            {% else %}
-                            <li>Solid opening development.</li>
-                            {% endfor %}
+                            {% for s in coach.strengths or [] %}<li>{{ s }}</li>{% else %}<li>Solid opening development.</li>{% endfor %}
                         </ul>
                     </div>
                     <div class="coach-subbox">
                         <h4 style="color:#f87171;">Weaknesses</h4>
                         <ul>
-                            {% for w in coach.weaknesses or [] %}
-                            <li>{{ w }}</li>
-                            {% else %}
-                            <li>Watch for tactical hanging pieces.</li>
-                            {% endfor %}
+                            {% for w in coach.weaknesses or [] %}<li>{{ w }}</li>{% else %}<li>Watch for tactical hanging pieces.</li>{% endfor %}
                         </ul>
                     </div>
                     <div class="coach-subbox">
                         <h4 style="color:#64dee9;">Next Drills</h4>
                         <ul>
-                            {% for r in coach.training_recommendations or [] %}
-                            <li>{{ r }}</li>
-                            {% else %}
-                            <li>Practice 10-minute tactical puzzles.</li>
-                            {% endfor %}
+                            {% for r in coach.training_recommendations or [] %}<li>{{ r }}</li>{% else %}<li>Practice 10-minute tactical puzzles.</li>{% endfor %}
                         </ul>
                     </div>
                 </div>
@@ -442,6 +309,21 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
+        function openAccountModal() {
+            document.getElementById("accountModal").style.display = "flex";
+        }
+        async function submitAccountLogin() {
+            const name = document.getElementById("modalUserName").value.trim();
+            const email = document.getElementById("modalUserEmail").value.trim();
+            if (!email) return;
+            const res = await fetch("/auth/google", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, email })
+            });
+            const data = await res.json();
+            if (data.status === "ok") window.location.reload();
+        }
         async function handleGoogleCredential(response) {
             try {
                 const res = await fetch("/auth/google", {
@@ -655,9 +537,13 @@
                 });
             }
 
+            // Scroll ONLY inside the move list box — never scroll the outer browser window away from the board
             const items = document.querySelectorAll(".move-item");
             items.forEach((el, idx) => el.classList.toggle("active", idx === cur));
-            if (items[cur]) items[cur].scrollIntoView({ block: "nearest", behavior: "smooth" });
+            if (items[cur] && listEl) {
+                const targetItem = items[cur];
+                listEl.scrollTop = targetItem.offsetTop - listEl.clientHeight / 2 + targetItem.clientHeight / 2;
+            }
         }
 
         document.getElementById("firstMoveBtn").addEventListener("click", () => selectMove(0));
