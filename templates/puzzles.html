@@ -8,6 +8,37 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Tactics Path &amp; Levels - Chessalyze</title>
+    <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+    {% if session.get('user') %}
+        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
+             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
+        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
+            {{ session['user'].get('name', 'Signed In') }}
+        </span>
+        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
+            Sign Out
+        </a>
+    {% else %}
+        {% if google_client_id %}
+        <div id="g_id_onload"
+             data-client_id="{{ google_client_id }}"
+             data-callback="handleGoogleCredential"
+             data-auto_prompt="false">
+        </div>
+        <div class="g_id_signin"
+             data-type="standard"
+             data-size="medium"
+             data-theme="filled_black"
+             data-text="signin_with"
+             data-shape="pill">
+        </div>
+        {% endif %}
+        <button type="button" onclick="openAccountModal()"
+                style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">
+            Sign In / Save Progress
+        </button>
+    {% endif %}
+</div>
     <style>
         .ui-icon { width: 16px; height: 16px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
         .ui-icon-lg { width: 22px; height: 22px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
