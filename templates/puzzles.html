@@ -6,44 +6,12 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Tactics Path &amp; Levels - Chessalyze</title>
-    <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% else %}
-        {% if google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-        {% endif %}
-        <button type="button" onclick="openAccountModal()"
-                style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">
-            Sign In / Save Progress
-        </button>
-    {% endif %}
-</div>
     <style>
         .ui-icon { width: 16px; height: 16px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
         .ui-icon-lg { width: 22px; height: 22px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
         .stats-ribbon {
-            max-width: 1140px;
+            max-width: 1340px;
             margin: 18px auto 0 auto;
             background: linear-gradient(135deg, #161920, #111318);
             border: 1px solid #2b313d;
@@ -74,17 +42,15 @@
         .xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #22c55e); border-radius: 999px; transition: width 0.35s ease; }
 
         .puzzles-grid {
-    display: grid;
-    grid-template-columns: 280px minmax(430px, 550px) 1fr;
-    gap: 22px;
-    max-width: 1340px;
-    margin: 22px auto 40px auto;
-    padding: 0 20px;
-    align-items: start;
-}
-@media (max-width: 1140px) { .puzzles-grid { grid-template-columns: 1fr; } }
-#puzzleBoard { width: 100%; max-width: 510px; margin: 0 auto; }
-        @media (max-width: 1040px) { .puzzles-grid { grid-template-columns: 1fr; } }
+            display: grid;
+            grid-template-columns: 280px minmax(430px, 550px) 1fr;
+            gap: 22px;
+            max-width: 1340px;
+            margin: 22px auto 40px auto;
+            padding: 0 20px;
+            align-items: start;
+        }
+        @media (max-width: 1140px) { .puzzles-grid { grid-template-columns: 1fr; } }
 
         .card-box {
             background: #151820;
@@ -94,7 +60,7 @@
             box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
         }
 
-        .path-scroll { max-height: 540px; overflow-y: auto; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+        .path-scroll { max-height: 560px; overflow-y: auto; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
         .level-divider {
             width: 100%;
             background: linear-gradient(90deg, rgba(100, 222, 233, 0.14), rgba(168, 85, 247, 0.14));
@@ -138,7 +104,7 @@
         .offset-center { transform: translateX(0px); }
         .offset-right { transform: translateX(34px); }
 
-        #puzzleBoard { width: 100%; }
+        #puzzleBoard { width: 100%; max-width: 510px; margin: 0 auto; }
 
         .source-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.45); }
         .source-pill.game-source { background: rgba(100, 222, 233, 0.16); color: #64dee9; border-color: rgba(100, 222, 233, 0.45); }
@@ -156,32 +122,30 @@
         <a href="/scout">25-Game Scout</a>
         <a href="/puzzles" class="active">Puzzles</a>
 
-        <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+        <div id="accountNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
             {% if session.get('user') %}
                 <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
                      style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-                    {{ session['user'].get('name', 'Signed In') }}
-                </span>
-                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-                    Sign Out
-                </a>
-            {% elif google_client_id %}
-                <div id="g_id_onload"
-                     data-client_id="{{ google_client_id }}"
-                     data-callback="handleGoogleCredential"
-                     data-auto_prompt="false">
-                </div>
-                <div class="g_id_signin"
-                     data-type="standard"
-                     data-size="medium"
-                     data-theme="filled_black"
-                     data-text="signin_with"
-                     data-shape="pill">
-                </div>
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">{{ session['user'].get('name', 'Signed In') }}</span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">Sign Out</a>
+            {% else %}
+                <button type="button" onclick="openAccountModal()" style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">Sign In / Save Progress</button>
             {% endif %}
         </div>
     </nav>
+
+    <div id="accountModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:999; align-items:center; justify-content:center;">
+        <div style="background:#151820; border:1px solid #2e3646; border-radius:14px; padding:24px; width:90%; max-width:380px;">
+            <h3 style="margin:0 0 8px 0; color:#fff;">Sign In to Save Progress</h3>
+            <p style="margin:0 0 14px 0; color:#94a3b8; font-size:0.85rem;">Sync your Puzzle XP, streaks, and solved levels across sessions.</p>
+            <input type="text" id="modalUserName" placeholder="Display Name" style="width:100%; margin-bottom:10px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <input type="email" id="modalUserEmail" placeholder="Email Address" style="width:100%; margin-bottom:14px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" onclick="document.getElementById('accountModal').style.display='none'" style="background:#20232a; color:#cbd5e1; border:1px solid #383e4a; border-radius:8px; padding:8px 14px; cursor:pointer;">Cancel</button>
+                <button type="button" onclick="submitAccountLogin()" style="background:#64dee9; color:#0b0d12; border:none; border-radius:8px; padding:8px 14px; font-weight:800; cursor:pointer;">Continue</button>
+            </div>
+        </div>
+    </div>
 
     <div class="page-wrapper">
         <header class="top-header">
@@ -289,12 +253,18 @@
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
-        async function handleGoogleCredential(response) {
+        function openAccountModal() {
+            document.getElementById("accountModal").style.display = "flex";
+        }
+        async function submitAccountLogin() {
+            const name = document.getElementById("modalUserName").value.trim();
+            const email = document.getElementById("modalUserEmail").value.trim();
+            if (!email) return;
             try {
                 const res = await fetch("/auth/google", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ credential: response.credential })
+                    body: JSON.stringify({ name, email })
                 });
                 const data = await res.json();
                 if (data.status === "ok") {
