@@ -8,37 +8,6 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chessboard-1.0.0.min.css') }}">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Interactive Elo Path - Chessalyze</title>
-    <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% else %}
-        {% if google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-        {% endif %}
-        <button type="button" onclick="openAccountModal()"
-                style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">
-            Sign In / Save Progress
-        </button>
-    {% endif %}
-</div>
     <style>
         .ui-icon { width: 16px; height: 16px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
         .ui-icon-sm { width: 13px; height: 13px; vertical-align: middle; flex-shrink: 0; display: inline-block; }
@@ -46,7 +15,7 @@
         .inline-flex-row { display: inline-flex; align-items: center; gap: 7px; }
 
         .elo-goal-card {
-            max-width: 1180px;
+            max-width: 1340px;
             margin: 18px auto 0 auto;
             background: linear-gradient(135deg, #161920, #111318);
             border: 1px solid #2b313d;
@@ -68,22 +37,13 @@
             gap: 6px;
             color: #fff;
         }
-        .elo-input {
-            width: 92px;
-            background: #1e232d;
-            border: 1px solid #64dee9;
-            color: #fff;
-            border-radius: 8px;
-            padding: 6px 10px;
-            font-weight: 700;
-            font-size: 0.92rem;
-        }
+        .elo-input { width: 92px; background: #1e232d; border: 1px solid #64dee9; color: #fff; border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 0.92rem; }
         .elo-bar-track { width: 100%; height: 11px; background: #232834; border-radius: 999px; overflow: hidden; }
         .elo-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #64dee9, #22c55e); border-radius: 999px; transition: width 0.4s ease; }
 
         .stage-next-banner {
             display: none;
-            max-width: 1180px;
+            max-width: 1340px;
             margin: 16px auto 0 auto;
             background: linear-gradient(135deg, rgba(100, 222, 233, 0.16), rgba(34, 197, 94, 0.14));
             border: 1px solid #64dee9;
@@ -97,14 +57,14 @@
 
         .scout-layout {
             display: grid;
-            grid-template-columns: 290px minmax(340px, 440px) 1fr;
+            grid-template-columns: 270px minmax(430px, 550px) 1fr;
             gap: 22px;
-            max-width: 1180px;
+            max-width: 1340px;
             margin: 22px auto 40px auto;
             padding: 0 20px;
             align-items: start;
         }
-        @media (max-width: 1060px) { .scout-layout { grid-template-columns: 1fr; } }
+        @media (max-width: 1160px) { .scout-layout { grid-template-columns: 1fr; } }
         .scout-card {
             background: #151820;
             border: 1px solid #2a2f3b;
@@ -113,7 +73,7 @@
             box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
         }
 
-        .path-scroll { max-height: 580px; overflow-y: auto; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+        .path-scroll { max-height: 620px; overflow-y: auto; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
         .level-divider {
             width: 100%;
             background: linear-gradient(90deg, rgba(100, 222, 233, 0.14), rgba(168, 85, 247, 0.14));
@@ -151,23 +111,24 @@
         .path-node-btn.current { background: #0e7490; border-color: #64dee9; box-shadow: 0 6px 0 #155e75, 0 0 0 6px rgba(100, 222, 233, 0.18); }
         .path-node-btn.locked { background: #181b22; border-color: #2a2f3b; color: #64748b; box-shadow: 0 5px 0 #0f1116; }
         .path-node-label { font-size: 0.76rem; font-weight: 700; color: #cbd5e1; margin-top: 6px; text-align: center; max-width: 185px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .offset-left { transform: translateX(-30px); }
+        .offset-left { transform: translateX(-28px); }
         .offset-center { transform: translateX(0px); }
-        .offset-right { transform: translateX(30px); }
+        .offset-right { transform: translateX(28px); }
 
-        #scoutBoard { width: 100%; }
+        #scoutBoard { width: 100%; max-width: 510px; margin: 0 auto; }
 
         .drill-feedback-box {
             margin-top: 12px;
-            padding: 11px 14px;
+            padding: 12px 14px;
             border-radius: 10px;
             background: #1b202b;
             border: 1px solid #313a4b;
             color: #e2e8f0;
-            font-size: 0.87rem;
+            font-size: 0.88rem;
+            line-height: 1.45;
             font-weight: 600;
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             gap: 8px;
         }
         .drill-feedback-box.success { background: rgba(34, 197, 94, 0.16); border-color: #22c55e; color: #86efac; }
@@ -228,28 +189,30 @@
             {% if session.get('user') %}
                 <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
                      style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-                    {{ session['user'].get('name', 'Signed In') }}
-                </span>
-                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-                    Sign Out
-                </a>
-            {% elif google_client_id %}
-                <div id="g_id_onload"
-                     data-client_id="{{ google_client_id }}"
-                     data-callback="handleGoogleCredential"
-                     data-auto_prompt="false">
-                </div>
-                <div class="g_id_signin"
-                     data-type="standard"
-                     data-size="medium"
-                     data-theme="filled_black"
-                     data-text="signin_with"
-                     data-shape="pill">
-                </div>
+                <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">{{ session['user'].get('name', 'Signed In') }}</span>
+                <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">Sign Out</a>
+            {% else %}
+                {% if google_client_id %}
+                <div id="g_id_onload" data-client_id="{{ google_client_id }}" data-callback="handleGoogleCredential" data-auto_prompt="false"></div>
+                <div class="g_id_signin" data-type="standard" data-size="medium" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div>
+                {% endif %}
+                <button type="button" onclick="openAccountModal()" style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">Sign In / Save Progress</button>
             {% endif %}
         </div>
     </nav>
+
+    <div id="accountModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:999; align-items:center; justify-content:center;">
+        <div style="background:#151820; border:1px solid #2e3646; border-radius:14px; padding:24px; width:90%; max-width:380px;">
+            <h3 style="margin:0 0 8px 0; color:#fff;">Sign In to Save Progress</h3>
+            <p style="margin:0 0 14px 0; color:#94a3b8; font-size:0.85rem;">Sync your Scout XP, completed path steps, and target Elo across sessions.</p>
+            <input type="text" id="modalUserName" placeholder="Display Name" style="width:100%; margin-bottom:10px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <input type="email" id="modalUserEmail" placeholder="Email Address" style="width:100%; margin-bottom:14px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" onclick="document.getElementById('accountModal').style.display='none'" style="background:#20232a; color:#cbd5e1; border:1px solid #383e4a; border-radius:8px; padding:8px 14px; cursor:pointer;">Cancel</button>
+                <button type="button" onclick="submitAccountLogin()" style="background:#64dee9; color:#0b0d12; border:none; border-radius:8px; padding:8px 14px; font-weight:800; cursor:pointer;">Continue</button>
+            </div>
+        </div>
+    </div>
 
     <div class="page-wrapper">
         <header class="top-header">
@@ -338,7 +301,7 @@
                 <div id="scoutBoard"></div>
 
                 <div class="drill-feedback-box" id="drillFeedbackBox">
-                    <span>Drag a piece on the board to play the better move!</span>
+                    <span>Loading lesson drill objective...</span>
                 </div>
 
                 <div class="drill-controls-row">
@@ -418,14 +381,24 @@
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-    <script>
-        if (typeof Chess === "undefined") {
-            document.write('<script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"><\/script>');
-        }
-    </script>
     <script src="{{ url_for('static', filename='js/chessboard-1.0.0.min.js') }}"></script>
 
     <script>
+        function openAccountModal() {
+            document.getElementById("accountModal").style.display = "flex";
+        }
+        async function submitAccountLogin() {
+            const name = document.getElementById("modalUserName").value.trim();
+            const email = document.getElementById("modalUserEmail").value.trim();
+            if (!email) return;
+            const res = await fetch("/auth/google", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, email })
+            });
+            const data = await res.json();
+            if (data.status === "ok") window.location.reload();
+        }
         async function handleGoogleCredential(response) {
             try {
                 const res = await fetch("/auth/google", {
@@ -471,9 +444,7 @@
 
         const userKey = "chessalyze_path_progress_v3_" + meta.username.toLowerCase();
         let savedState = {};
-        try {
-            savedState = JSON.parse(localStorage.getItem(userKey) || "{}");
-        } catch (e) {}
+        try { savedState = JSON.parse(localStorage.getItem(userKey) || "{}"); } catch (e) {}
 
         const startRating = savedState.startRating || report.current_rating || liveRating;
         let targetRating = savedState.targetRating || report.suggested_target_elo || (liveRating + 100);
@@ -483,25 +454,13 @@
         let checklistByStage = savedState.checklistByStage || {};
         let completedTitles = new Set(savedState.completedTitles || []);
 
-        function getStageCompletedSet() {
-            return new Set(completedByStage[String(currentStage)] || []);
-        }
-
-        function getHabitReps(idx) {
-            const stageMap = habitRepsByStage[String(currentStage)] || {};
-            return stageMap[String(idx)] || 0;
-        }
-
+        function getStageCompletedSet() { return new Set(completedByStage[String(currentStage)] || []); }
+        function getHabitReps(idx) { return (habitRepsByStage[String(currentStage)] || {})[String(idx)] || 0; }
         function setHabitReps(idx, val) {
             if (!habitRepsByStage[String(currentStage)]) habitRepsByStage[String(currentStage)] = {};
             habitRepsByStage[String(currentStage)][String(idx)] = val;
         }
-
-        function getCheckedItemsSet(idx) {
-            const stageMap = checklistByStage[String(currentStage)] || {};
-            return new Set(stageMap[String(idx)] || []);
-        }
-
+        function getCheckedItemsSet(idx) { return new Set((checklistByStage[String(currentStage)] || {})[String(idx)] || []); }
         function setCheckedItemsSet(idx, setObj) {
             if (!checklistByStage[String(currentStage)]) checklistByStage[String(currentStage)] = {};
             checklistByStage[String(currentStage)][String(idx)] = Array.from(setObj);
@@ -510,12 +469,7 @@
         function saveState(stageSet) {
             completedByStage[String(currentStage)] = Array.from(stageSet);
             const payload = {
-                startRating: startRating,
-                targetRating: targetRating,
-                scoutXp: scoutXp,
-                completedByStage: completedByStage,
-                habitRepsByStage: habitRepsByStage,
-                checklistByStage: checklistByStage,
+                startRating, targetRating, scoutXp, completedByStage, habitRepsByStage, checklistByStage,
                 completedTitles: Array.from(completedTitles)
             };
             try {
@@ -528,18 +482,11 @@
             } catch (e) {}
         }
 
-        function isLessonCompleted(lesson, idx) {
-            return getStageCompletedSet().has(idx);
-        }
-
-        function isLessonUnlocked(idx) {
-            if (idx === 0) return true;
-            return isLessonCompleted(lessons[idx - 1], idx - 1);
-        }
+        function isLessonCompleted(lesson, idx) { return getStageCompletedSet().has(idx); }
+        function isLessonUnlocked(idx) { return idx === 0 ? true : isLessonCompleted(lessons[idx - 1], idx - 1); }
 
         function updateEloAndStageBanner() {
-            document.getElementById("stageBadgeLabel").textContent =
-                `Stage ${currentStage} Interactive Path · ${report.record_summary || ""}`;
+            document.getElementById("stageBadgeLabel").textContent = `Stage ${currentStage} Interactive Path · ${report.record_summary || ""}`;
             document.getElementById("liveRatingText").textContent = liveRating;
             document.getElementById("goalRatingText").textContent = targetRating;
             document.getElementById("targetEloInput").value = targetRating;
@@ -560,19 +507,15 @@
             }
 
             const doneCount = lessons.filter((l, i) => isLessonCompleted(l, i)).length;
-            document.getElementById("lessonsCompletedSummary").textContent =
-                `Stage ${currentStage}: ${doneCount} / ${lessons.length} Interactive Drills Completed`;
+            document.getElementById("lessonsCompletedSummary").textContent = `Stage ${currentStage}: ${doneCount} / ${lessons.length} Interactive Drills Completed`;
             document.getElementById("pathProgressTag").textContent = `${doneCount} / ${lessons.length} Done`;
 
             const bannerEl = document.getElementById("nextStageBanner");
             if (lessons.length > 0 && doneCount === lessons.length && liveRating < targetRating) {
                 bannerEl.style.display = "flex";
-                document.getElementById("nextStageHeadline").innerHTML =
-                    `${SVG.trophyLg} <span>Stage ${currentStage} Path Completed!</span>`;
-                document.getElementById("nextStageSubtext").textContent =
-                    `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Unlock Stage ${currentStage + 1} with 4 deeper interactive drills.`;
-                document.getElementById("generateNextStageBtn").innerHTML =
-                    `${SVG.rocket} <span>Unlock Stage ${currentStage + 1} Path</span>`;
+                document.getElementById("nextStageHeadline").innerHTML = `${SVG.trophyLg} <span>Stage ${currentStage} Path Completed!</span>`;
+                document.getElementById("nextStageSubtext").textContent = `You're at ${liveRating} Elo (${gap} points from ${targetRating}). Unlock Stage ${currentStage + 1} with 4 deeper interactive drills.`;
+                document.getElementById("generateNextStageBtn").innerHTML = `${SVG.rocket} <span>Unlock Stage ${currentStage + 1} Path</span>`;
             } else {
                 bannerEl.style.display = "none";
             }
@@ -584,27 +527,32 @@
         let showingOriginalGameMove = false;
 
         function clearBoardHighlights() {
-            document.querySelectorAll("#scoutBoard [class*='square-']").forEach(sq => {
-                sq.classList.remove("sq-highlight", "sq-hint", "sq-wrong");
-            });
+            document.querySelectorAll("#scoutBoard [class*='square-']").forEach(sq => sq.classList.remove("sq-highlight", "sq-hint", "sq-wrong"));
         }
-
         function highlightSquare(sq, cls = "sq-highlight") {
             if (!sq) return;
             const el = document.querySelector(`#scoutBoard .square-${sq}`);
             if (el) el.classList.add(cls);
         }
-
         function setDrillFeedback(type, html) {
             const box = document.getElementById("drillFeedbackBox");
             box.className = "drill-feedback-box" + (type ? " " + type : "");
             box.innerHTML = html;
         }
 
+        function getUniqueDrillDirective(lesson) {
+            if (lesson.drill_prompt) return lesson.drill_prompt;
+            const phase = (lesson.phase || "").toLowerCase();
+            if (phase === "opening") return `Develop an active piece or secure your king instead of playing ${lesson.move_san}.`;
+            if (phase === "tactics") return `Find the forcing tactical move (check, capture, or fork) instead of ${lesson.move_san}.`;
+            if (phase === "middlegame") return `Improve your piece coordination or seize an open file instead of ${lesson.move_san}.`;
+            return `Activate your king or advance a passed pawn instead of ${lesson.move_san}.`;
+        }
+
         function initInteractiveDrillBoard(lesson) {
             showingOriginalGameMove = false;
             document.getElementById("togglePlayedBtn").textContent = "Show Game Move";
-            document.getElementById("drillModeTag").textContent = "Interactive Coach Drill";
+            document.getElementById("drillModeTag").textContent = `${lesson.phase} Drill · Game #${lesson.game_number}`;
 
             const startFen = lesson.before_fen || lesson.fen || "start";
             drillGame = new Chess(startFen);
@@ -627,8 +575,8 @@
             }
 
             clearBoardHighlights();
-            const sideText = lesson.color || "White";
-            setDrillFeedback("", `<span>Your turn (${sideText}): Find the strongest move instead of <strong>${lesson.move_san}</strong>.</span>`);
+            const directive = getUniqueDrillDirective(lesson);
+            setDrillFeedback("", `<span><strong>${lesson.color || "White"} to move:</strong> ${directive}</span>`);
         }
 
         function onDrillDragStart(source, piece) {
@@ -653,7 +601,7 @@
                 drillGame.undo();
                 clearBoardHighlights();
                 highlightSquare(target, "sq-wrong");
-                setDrillFeedback("error", `${SVG.errSm} <span>That's <strong>${lesson.move_san}</strong> from your game! Try the core rule above to find a stronger move.</span>`);
+                setDrillFeedback("error", `${SVG.errSm} <span>That's <strong>${lesson.move_san}</strong> from your game! Apply the rule: <em>${lesson.core_concept || lesson.habit_goal}</em></span>`);
                 return "snapback";
             }
 
@@ -662,7 +610,7 @@
                 drillGame.undo();
                 clearBoardHighlights();
                 highlightSquare(target, "sq-wrong");
-                setDrillFeedback("error", `${SVG.errSm} <span>Legal move (${move.san}), but not the sharpest continuation. Click <strong>Hint</strong> or try again!</span>`);
+                setDrillFeedback("error", `${SVG.errSm} <span>${move.san} is legal, but doesn't fulfill <strong>${lesson.title}</strong>. Click <strong>Hint</strong> or try again!</span>`);
                 return "snapback";
             }
 
@@ -680,7 +628,7 @@
                 xpMsg = " (+50 XP earned!)";
             }
 
-            setDrillFeedback("success", `${SVG.checkCircleSm} <span>Excellent! <strong>${move.san}</strong> follows the lesson rule${xpMsg}</span>`);
+            setDrillFeedback("success", `${SVG.checkCircleSm} <span>Solved! <strong>${move.san}</strong> masters <em>${lesson.title}</em>${xpMsg}</span>`);
             renderWindingPath();
             updateEloAndStageBanner();
             updateLessonCompletionUI();
@@ -697,7 +645,7 @@
                 pill.innerHTML = `${SVG.checkCircleSm} <span>Step ${currentLessonIdx + 1} of ${lessons.length} · Drill Solved</span>`;
             } else if (unlocked) {
                 pill.className = "lesson-status-pill pill-active";
-                pill.innerHTML = `${SVG.targetSm} <span>Step ${currentLessonIdx + 1} of ${lessons.length} · Play Drill on Board</span>`;
+                pill.innerHTML = `${SVG.targetSm} <span>Step ${currentLessonIdx + 1} of ${lessons.length} · ${lesson.phase} Drill</span>`;
             } else {
                 pill.className = "lesson-status-pill pill-locked";
                 pill.innerHTML = `${SVG.lockSm} <span>Step ${currentLessonIdx + 1} of ${lessons.length} · Complete Step ${currentLessonIdx} First</span>`;
@@ -735,15 +683,8 @@
 
                 const btn = document.createElement("button");
                 btn.type = "button";
-                btn.className = "path-node-btn"
-                    + (done ? " solved" : "")
-                    + (isCurrent ? " current" : "")
-                    + (!unlocked && !done ? " locked" : "");
-
-                if (done) btn.innerHTML = SVG.checkLg;
-                else if (!unlocked) btn.innerHTML = SVG.lock;
-                else btn.innerHTML = SVG.starLg;
-
+                btn.className = "path-node-btn" + (done ? " solved" : "") + (isCurrent ? " current" : "") + (!unlocked && !done ? " locked" : "");
+                btn.innerHTML = done ? SVG.checkLg : (!unlocked ? SVG.lock : SVG.starLg);
                 btn.addEventListener("click", () => selectLesson(idx));
 
                 const label = document.createElement("div");
@@ -767,8 +708,7 @@
             updateLessonCompletionUI();
 
             document.getElementById("lessonTitle").textContent = `${idx + 1}. ${lesson.phase}: ${lesson.title}`;
-            document.getElementById("lessonMeta").textContent =
-                `Game #${lesson.game_number} vs ${lesson.opponent} · Move ${lesson.move_number} (${lesson.color} played ${lesson.move_san})`;
+            document.getElementById("lessonMeta").textContent = `Game #${lesson.game_number} vs ${lesson.opponent} · Move ${lesson.move_number} (${lesson.color} played ${lesson.move_san})`;
             document.getElementById("coreConceptText").textContent = lesson.core_concept || lesson.habit_goal;
             document.getElementById("lessonExplanation").textContent = lesson.lesson_explanation;
 
@@ -805,7 +745,6 @@
 
                 const span = document.createElement("span");
                 span.textContent = item;
-
                 row.appendChild(cb);
                 row.appendChild(span);
                 listEl.appendChild(row);
@@ -821,7 +760,7 @@
             clearBoardHighlights();
             const fromSq = lesson.best_uci.slice(0, 2);
             highlightSquare(fromSq, "sq-hint");
-            setDrillFeedback("", `<span>Hint: Move the highlighted piece on <strong>${fromSq.toUpperCase()}</strong>!</span>`);
+            setDrillFeedback("", `<span>Hint (${lesson.phase}): Move the piece on <strong>${fromSq.toUpperCase()}</strong> to apply <em>${lesson.core_concept || lesson.title}</em>.</span>`);
         });
 
         document.getElementById("drillResetBtn").addEventListener("click", () => {
@@ -903,11 +842,8 @@
             saveState(stageSet);
 
             const nextIncomplete = lessons.findIndex((l, i) => i > currentLessonIdx && !isLessonCompleted(l, i));
-            if (nextIncomplete !== -1 && stageSet.has(currentLessonIdx)) {
-                selectLesson(nextIncomplete);
-            } else {
-                selectLesson(currentLessonIdx);
-            }
+            if (nextIncomplete !== -1 && stageSet.has(currentLessonIdx)) selectLesson(nextIncomplete);
+            else selectLesson(currentLessonIdx);
         });
 
         document.getElementById("nextLessonBtn").addEventListener("click", () => {
@@ -951,11 +887,8 @@
 
         const firstPending = lessons.findIndex((l, i) => !isLessonCompleted(l, i));
         updateEloAndStageBanner();
-        if (lessons.length > 0) {
-            selectLesson(firstPending !== -1 ? firstPending : 0);
-        } else {
-            document.getElementById("lessonTitle").textContent = report.overall_summary || "No lessons generated yet.";
-        }
+        if (lessons.length > 0) selectLesson(firstPending !== -1 ? firstPending : 0);
+        else document.getElementById("lessonTitle").textContent = report.overall_summary || "No lessons generated yet.";
     </script>
 </body>
 </html>
