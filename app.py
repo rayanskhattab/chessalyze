@@ -164,6 +164,7 @@ class ScoutStep(BaseModel):
     how_to_improve: str
 
 
+# 1. Add drill_prompt to CurriculumLesson:
 class CurriculumLesson(BaseModel):
     order: int
     phase: str
@@ -175,11 +176,11 @@ class CurriculumLesson(BaseModel):
     color: str
     opponent: str
     move_san: str
+    drill_prompt: str
     core_concept: str
     lesson_explanation: str
     action_checklist: list[str]
     elo_impact: str
-
 
 class ScoutingReport(BaseModel):
     stage: int
@@ -254,25 +255,40 @@ def inject_google_client_id():
     return dict(google_client_id=GOOGLE_CLIENT_ID)
 
 
+# 2. Update /auth/google in app.py so it supports both Google OAuth AND instant account login if GOOGLE_CLIENT_ID is empty:
 @app.route("/auth/google", methods=["POST"])
 def auth_google():
-    token = (request.json or {}).get("credential")
-    if not token or not GOOGLE_CLIENT_ID:
-        return jsonify({"status": "error", "message": "Missing credential or Google Client ID"}), 400
-    try:
-        idinfo = id_token.verify_oauth2_token(
-            token,
-            google_requests.Request(),
-            GOOGLE_CLIENT_ID
-        )
-        google_sub = idinfo["sub"]
-        session["user"] = {
-            "id": google_sub,
-            "name": idinfo.get("name"),
-            "email": idinfo.get("email"),
-            "picture": idinfo.get("picture")
-        }
+    payload = request.json or {}
+    token = payload.get("credential")
+    demo_email = (payload.get("email") or "").strip().lower()
+    demo_name = (payload.get("name") or "").strip()
 
+    try:
+        if token and GOOGLE_CLIENT_ID:
+            idinfo = id_token.verify_oauth2_token(
+                token,
+                google_requests.Request(),
+                GOOGLE_CLIENT_ID
+            )
+            google_sub = idinfo["sub"]
+            user_obj = {
+                "id": google_sub,
+                "name": idinfo.get("name"),
+                "email": idinfo.get("email"),
+                "picture": idinfo.get("picture")
+            }
+        elif demo_email:
+            google_sub = "local_" + hashlib.sha256(demo_email.encode("utf-8")).hexdigest()[:16]
+            user_obj = {
+                "id": google_sub,
+                "name": demo_name or demo_email.split("@")[0],
+                "email": demo_email,
+                "picture": "/static/chessalyzelogo.png"
+            }
+        else:
+            return jsonify({"status": "error", "message": "Missing credential or email"}), 400
+
+        session["user"] = user_obj
         account = load_account_data(google_sub)
         if account.get("chess_username") and not session.get("chess_username"):
             session["chess_username"] = account["chess_username"]
@@ -288,7 +304,6 @@ def auth_google():
         })
     except ValueError:
         return jsonify({"status": "error"}), 401
-
 
 @app.route("/api/account/progress", methods=["GET", "POST"])
 def account_progress():
@@ -1041,26 +1056,48 @@ def extract_latest_rating(games, username):
     return 1000
 
 
+# 3. Update build_fallback_scouting_report and generate_scouting_report so each of the 4 drills has distinct instructions & distinct positions:
 def build_fallback_scouting_report(username, games, stage, current_rating, suggested_target, record_str):
-    g0 = games[0] if games else {}
-    opp = g0.get("opponent", "Opponent")
     phases = [
-        ("Opening", "Control the Center & Develop Minors", "Develop at least 3 minor pieces and castle within 10 moves",
-         "Develop knights and bishops toward central squares before launching flank attacks.",
-         "Rapid piece development prevents early tactical traps and keeps your king safe."),
-        ("Tactics", "Check Captures & Threats Every Turn", "Scan all opponent checks and captures before every move",
-         "Before moving a piece, verify every square it leaves undefended.",
-         "Eliminating one-move blunders immediately adds 100+ rating points."),
-        ("Middlegame", "Activate Rooks on Open Files", "Place rooks on open or half-open central files",
-         "Connected rooks on open files dominate the middlegame and create passed pawns.",
-         "Centralized rooks double your attacking pressure without risking your king."),
-        ("Endgame", "Centralize Your King in the Endgame", "Activate your king toward the center once queens are traded",
-         "In the endgame, the king becomes a fighting piece worth nearly 4 pawns.",
-         "King activity decides close pawn and rook endgames.")
+        (
+            "Opening",
+            "Develop Minor Pieces & Claim the Center",
+            "Develop at least 3 minor pieces and castle within 10 moves",
+            "Bring a knight or bishop into active central control instead of moving the same piece twice.",
+            "Develop knights and bishops toward central squares before launching flank attacks.",
+            "Rapid piece development prevents early tactical traps and keeps your king safe."
+        ),
+        (
+            "Tactics",
+            "Spot Forcing Checks, Captures & Forks",
+            "Scan all opponent checks and captures before every move",
+            "Find the forcing tactical move that attacks an undefended piece or threatens check.",
+            "Before moving a piece, verify every square it leaves undefended.",
+            "Eliminating one-move blunders immediately adds 100+ rating points."
+        ),
+        (
+            "Middlegame",
+            "Activate Rooks & Improve Your Worst Piece",
+            "Place rooks on open or half-open central files",
+            "Centralize your rook or improve your least active piece to pressure the opponent's camp.",
+            "Connected rooks on open files dominate the middlegame and create passed pawns.",
+            "Centralized rooks double your attacking pressure without risking your king."
+        ),
+        (
+            "Endgame",
+            "Centralize Your King & Push Passed Pawns",
+            "Activate your king toward the center once queens are traded",
+            "Bring your king toward the center or advance your passed pawn to create a promotion threat.",
+            "In the endgame, the king becomes a fighting piece worth nearly 4 pawns.",
+            "King activity decides close pawn and rook endgames."
+        )
     ]
 
     lessons = []
-    for i, (phase, title, habit_goal, core_concept, explanation) in enumerate(phases, start=1):
+    for i, (phase, title, habit_goal, drill_prompt, core_concept, explanation) in enumerate(phases, start=1):
+        g_idx = min(i - 1, max(0, len(games) - 1))
+        g_item = games[g_idx] if games else {}
+        opp = g_item.get("opponent", "Opponent")
         lessons.append({
             "order": i,
             "phase": phase,
@@ -1068,11 +1105,12 @@ def build_fallback_scouting_report(username, games, stage, current_rating, sugge
             "habit_key": "central_control",
             "habit_goal": habit_goal,
             "habit_progress": {"count": 0, "total": 10, "target": 6, "completed": False},
-            "game_number": min(i, max(1, len(games))),
-            "move_number": 6 + i * 3,
+            "game_number": g_idx + 1,
+            "move_number": 5 + i * 4,
             "color": "White",
             "opponent": opp,
             "move_san": "Nf3",
+            "drill_prompt": drill_prompt,
             "core_concept": core_concept,
             "lesson_explanation": explanation,
             "action_checklist": [
@@ -1094,7 +1132,6 @@ def build_fallback_scouting_report(username, games, stage, current_rating, sugge
         "opening_notes": [],
         "recommended_themes": ["Tactics", "Development", "King Safety"]
     }
-
 
 def generate_scouting_report(username, games, stage=1, target_elo=None, previous_titles=None, force_refresh=False):
     digest_text, record_str = build_25_game_digest(games, username)
