@@ -5,39 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='chessalyzelogo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <title>Recent Games - Chessalyze</title>
-    <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
-    {% if session.get('user') %}
-        <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
-             style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
-        <span style="color:#e2e8f0; font-size:0.82rem; font-weight:700;">
-            {{ session['user'].get('name', 'Signed In') }}
-        </span>
-        <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
-            Sign Out
-        </a>
-    {% else %}
-        {% if google_client_id %}
-        <div id="g_id_onload"
-             data-client_id="{{ google_client_id }}"
-             data-callback="handleGoogleCredential"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             data-type="standard"
-             data-size="medium"
-             data-theme="filled_black"
-             data-text="signin_with"
-             data-shape="pill">
-        </div>
-        {% endif %}
-        <button type="button" onclick="openAccountModal()"
-                style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">
-            Sign In / Save Progress
-        </button>
-    {% endif %}
-</div>
     <style>
         .ui-icon {
             width: 14px;
@@ -164,7 +132,7 @@
         <a href="/scout">25-Game Scout</a>
         <a href="/puzzles">Puzzles</a>
 
-        <div id="googleAuthNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+        <div id="accountNav" style="margin-left:auto; display:flex; align-items:center; gap:10px;">
             {% if session.get('user') %}
                 <img src="{{ session['user'].get('picture', '/static/chessalyzelogo.png') }}" alt="Avatar"
                      style="width:26px; height:26px; border-radius:50%; border:1px solid #64dee9;">
@@ -174,22 +142,27 @@
                 <a href="/logout" style="color:#94a3b8; font-size:0.78rem; text-decoration:none; border:1px solid #383e4a; padding:4px 9px; border-radius:6px;">
                     Sign Out
                 </a>
-            {% elif google_client_id %}
-                <div id="g_id_onload"
-                     data-client_id="{{ google_client_id }}"
-                     data-callback="handleGoogleCredential"
-                     data-auto_prompt="false">
-                </div>
-                <div class="g_id_signin"
-                     data-type="standard"
-                     data-size="medium"
-                     data-theme="filled_black"
-                     data-text="signin_with"
-                     data-shape="pill">
-                </div>
+            {% else %}
+                <button type="button" onclick="openAccountModal()"
+                        style="background:#1e232e; color:#64dee9; border:1px solid #64dee9; border-radius:999px; padding:5px 13px; font-size:0.8rem; font-weight:700; cursor:pointer;">
+                    Sign In / Save Progress
+                </button>
             {% endif %}
         </div>
     </nav>
+
+    <div id="accountModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:999; align-items:center; justify-content:center;">
+        <div style="background:#151820; border:1px solid #2e3646; border-radius:14px; padding:24px; width:90%; max-width:380px;">
+            <h3 style="margin:0 0 8px 0; color:#fff;">Sign In to Save Progress</h3>
+            <p style="margin:0 0 14px 0; color:#94a3b8; font-size:0.85rem;">Sync your analyzed games, Scout XP, and puzzle progress across sessions.</p>
+            <input type="text" id="modalUserName" placeholder="Display Name" style="width:100%; margin-bottom:10px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <input type="email" id="modalUserEmail" placeholder="Email Address" style="width:100%; margin-bottom:14px; background:#1e232d; border:1px solid #383e4a; color:#fff; border-radius:8px; padding:9px 12px;">
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" onclick="document.getElementById('accountModal').style.display='none'" style="background:#20232a; color:#cbd5e1; border:1px solid #383e4a; border-radius:8px; padding:8px 14px; cursor:pointer;">Cancel</button>
+                <button type="button" onclick="submitAccountLogin()" style="background:#64dee9; color:#0b0d12; border:none; border-radius:8px; padding:8px 14px; font-weight:800; cursor:pointer;">Continue</button>
+            </div>
+        </div>
+    </div>
 
     <div class="page-wrapper">
         <header class="top-header">
@@ -270,12 +243,18 @@
     </div>
 
     <script>
-        async function handleGoogleCredential(response) {
+        function openAccountModal() {
+            document.getElementById("accountModal").style.display = "flex";
+        }
+        async function submitAccountLogin() {
+            const name = document.getElementById("modalUserName").value.trim();
+            const email = document.getElementById("modalUserEmail").value.trim();
+            if (!email) return;
             try {
                 const res = await fetch("/auth/google", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ credential: response.credential })
+                    body: JSON.stringify({ name, email })
                 });
                 const data = await res.json();
                 if (data.status === "ok") {
